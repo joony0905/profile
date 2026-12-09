@@ -3,6 +3,7 @@ import { stopIndex } from '../three/progress';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { mulberry32 } from '../three/shapes';
+import { compactStars, starScreenPos } from '../three/layout';
 
 /** Screen position of a big star in % of the viewport (desktop layout). */
 export interface StarSpec { pos: [number, number] }
@@ -58,6 +59,7 @@ uniform vec3 uCenters[6];
 uniform float uGlow[6];
 uniform float uTime;
 uniform float uPixelRatio;
+uniform float uDisk; // disk radius scale (smaller when the stars sit in a tight row)
 attribute vec4 aDust; // kind (0 disk, 1 link), star, p1, p2
 varying float vAlpha;
 void main() {
@@ -69,7 +71,7 @@ void main() {
     // a small tilted spiral disk around the star
     float r = aDust.z;
     float a = aDust.w + uTime * (0.35 / (r + 0.25));
-    p = c + vec3(cos(a) * r, sin(a) * r * 0.38, sin(a) * r * 0.5);
+    p = c + vec3(cos(a) * r, sin(a) * r * 0.38, sin(a) * r * 0.5) * uDisk;
     vAlpha = (0.25 + 0.75 * glow) * (1.0 - r / 1.2);
   } else {
     // dust drifting along the constellation line to the next star
@@ -140,6 +142,7 @@ export default function BigStars({ stars, getMorph }: { stars: StarSpec[]; getMo
         uGlow: { value: new Array(6).fill(0) },
         uTime: { value: 0 },
         uPixelRatio: { value: Math.min(gl.getPixelRatio(), 2) },
+        uDisk: { value: 1 },
       },
       transparent: true,
       depthWrite: false,
@@ -171,14 +174,16 @@ export default function BigStars({ stars, getMorph }: { stars: StarSpec[]; getMo
 
     const halfH = DEPTH * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
     const halfW = halfH * (size.width / size.height);
-    const narrow = size.width <= 700;
+    const narrow = compactStars(size.width, size.height);
+    // in the folded row the stars are closer together than on desktop: keep them apart
+    const spacing = narrow ? Math.min(1, (halfW * 2 * 0.164) / 2.6) : 1;
+    dust.m.uniforms.uDisk.value = spacing;
     dust.m.uniforms.uPixelRatio.value = Math.min(gl.getPixelRatio(), 2);
     const t = (dust.m.uniforms.uTime.value += dt);
     const active = stopIndex(getMorph());
     const centers = dust.m.uniforms.uCenters.value as THREE.Vector3[];
     for (let i = 0; i < n; i++) {
-      const [px, py0] = stars[i].pos;
-      const py = narrow ? py0 * 0.32 + 4 : py0; // same fold as the CSS on phones
+      const [px, py] = starScreenPos(i, n, stars[i].pos, narrow); // same layout as the HTML buttons
       const x = (px / 50 - 1) * halfW;
       const y = (1 - py / 50) * halfH;
       const bob = Math.sin(t * 0.6 + i * 1.7) * 0.04;
@@ -190,7 +195,7 @@ export default function BigStars({ stars, getMorph }: { stars: StarSpec[]; getMo
       if (sp) {
         sp.position.copy(centers[i]);
         const pulse = 1 + 0.08 * Math.sin(t * 1.7 + i * 2.1);
-        const sc = (narrow ? 1.5 : 1.9) * (1 + 0.55 * glow.current[i]) * pulse;
+        const sc = (narrow ? 1.9 * spacing : 1.9) * (1 + 0.55 * glow.current[i]) * pulse;
         sp.scale.set(sc, sc, 1);
         spriteMats[i].opacity = 0.75 + 0.25 * glow.current[i];
       }

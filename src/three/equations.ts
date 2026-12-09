@@ -9,6 +9,7 @@
 
 import type { Rng } from './shapes';
 import { zeta } from './math';
+import type { Frame } from './layout';
 import { siOpenjdk, siPython, siSpringboot, siFastapi, siRedis, siReact, siTailwindcss } from 'simple-icons';
 
 type V3 = [number, number, number];
@@ -253,33 +254,61 @@ export const STACK = [
   { name: 'Tailwind CSS', path: siTailwindcss.path },
 ];
 
-/** Projects a world point to normalised screen coords for an equation scene camera
- *  (fov 50°, 16:10 desktop frame). */
-function toScreen(k: number, p: V3): [number, number] {
-  const { eye, target } = EQ_CAMERA[k];
-  const f = norm(sub(target, eye));
+const TAN = Math.tan((25 * Math.PI) / 180); // fov 50°
+
+/** The view of equation scene `k` as CameraRig frames it: pulled back by
+ *  `fit` on portrait screens, with the target shown at (shiftX, liftY).
+ *  Without a frame: the 16:10 desktop view. */
+interface SceneCam { eye: V3; f: V3; r: V3; u: V3; aspect: number; dist: number }
+function basis(f: V3): { r: V3; u: V3 } {
   const r = norm([-f[2], 0, f[0]]);
-  const u: V3 = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
-  const d = sub(p, eye);
-  const z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
-  const t = Math.tan((25 * Math.PI) / 180);
-  return [(d[0] * r[0] + d[1] * r[1] + d[2] * r[2]) / (z * t * 1.6), (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / (z * t)];
+  return { r, u: [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]] };
 }
+function sceneCam(k: number, frame?: Frame): SceneCam {
+  const { eye, target } = EQ_CAMERA[k];
+  const aspect = frame ? frame.aspect : 1.6;
+  const e = add(target, scale(sub(eye, target), frame?.fit ?? 1));
+  const dist = Math.hypot(...sub(e, target));
+  const b0 = basis(norm(sub(target, e)));
+  const look = sub(target, add(scale(b0.r, (frame?.shiftX ?? 0) * dist * TAN * aspect), scale(b0.u, (frame?.liftY ?? 0) * dist * TAN)));
+  const f = norm(sub(look, e));
+  return { eye: e, f, ...basis(f), aspect, dist };
+}
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** World point → NDC (−1..1 on both axes). */
+function project(c: SceneCam, p: V3): [number, number] {
+  const d = sub(p, c.eye);
+  const z = dot(d, c.f);
+  return [dot(d, c.r) / (z * TAN * c.aspect), dot(d, c.u) / (z * TAN)];
+}
+/** NDC point at view depth `z` → world. */
+function unproject(c: SceneCam, x: number, y: number, z: number): V3 {
+  return add(add(add(c.eye, scale(c.f, z)), scale(c.r, x * z * TAN * c.aspect)), scale(c.u, y * z * TAN));
+}
+/** Width of the whole screen at view depth `z`, in world units. */
+const screenWidth = (c: SceneCam, z: number) => 2 * z * TAN * c.aspect;
 
 /** Picks where on the spiral to skewer each icon: on screen, clear of the formula,
  *  the star menu and the description card, spread as far apart as possible
  *  (greedy farthest-point), returned in increasing t. */
-function iconStops(n: number, avoid: V3): number[] {
-  const [fx, fy] = toScreen(0, avoid);
+function iconStops(n: number, avoid: V3, frame?: Frame): number[] {
+  const cam = sceneCam(0, frame);
+  const tall = frame?.kind === 'tall';
+  const [fx, fy] = project(cam, avoid);
   const cand: { t: number; q: [number, number] }[] = [];
   for (let t = 1; t <= 31.6; t += 0.1) {
-    const q = toScreen(0, zetaAt(t));
-    if (Math.abs(q[0]) > 0.8 || q[1] > 0.4 || q[1] < -0.78) continue; // frame + star menu
-    if (Math.abs(q[0]) < 0.36 && q[1] < 0.3 && q[1] > -0.46) continue; // description card (centred)
-    if (Math.abs(q[1] - fy) < 0.24 && Math.abs(q[0] - fx) < 0.48) continue; // formula
+    const q = project(cam, zetaAt(t));
+    if (tall) {
+      // portrait: between the formula (top) and the card (bottom), clear of the edges
+      if (Math.abs(q[0]) > 0.6 || q[1] > fy - 0.34 || q[1] < -0.36) continue;
+    } else {
+      if (Math.abs(q[0]) > 0.8 || q[1] > 0.4 || q[1] < -0.78) continue; // frame + star menu
+      if (Math.abs(q[0]) < 0.36 && q[1] < 0.3 && q[1] > -0.46) continue; // description card (centred)
+      if (Math.abs(q[1] - fy) < 0.24 && Math.abs(q[0] - fx) < 0.48) continue; // formula
+    }
     cand.push({ t, q });
   }
-  const d2 = (a: [number, number], b: [number, number]) => ((a[0] - b[0]) * 1.6) ** 2 + (a[1] - b[1]) ** 2;
+  const d2 = (a: [number, number], b: [number, number]) => ((a[0] - b[0]) * cam.aspect) ** 2 + (a[1] - b[1]) ** 2;
   const chosen = [cand.reduce((best, c) => (d2(c.q, [fx, fy]) > d2(best.q, [fx, fy]) ? c : best))];
   while (chosen.length < n && chosen.length < cand.length) {
     let best = cand[0], bestD = -1;
@@ -292,7 +321,15 @@ function iconStops(n: number, avoid: V3): number[] {
   return chosen.map((c) => c.t).sort((a, b) => a - b);
 }
 
-function riemannInk(ink: Ink, from: number, count: number, rng: Rng) {
+/** Where a formula block goes on a portrait screen: a little behind the graph,
+ *  at height `y` (NDC), `share` of the screen wide, facing the viewer. */
+function tallSpot(k: number, frame: Frame, y: number, share: number): { c: V3; n: V3; width: number } {
+  const cam = sceneCam(k, frame);
+  const z = cam.dist + 3;
+  return { c: unproject(cam, 0, y, z), n: scale(cam.f, -1), width: screenWidth(cam, z) * share };
+}
+
+function riemannInk(ink: Ink, from: number, count: number, rng: Rng, frame?: Frame) {
   const [nText, nIcons] = budget(count, [0.46]);
   const text = sampleCanvas(1600, 300, (ctx) => {
     ctx.textAlign = 'center';
@@ -302,9 +339,10 @@ function riemannInk(ink: Ink, from: number, count: number, rng: Rng) {
     ctx.fillText('ζ(ρ) = 0,  0 < Re ρ < 1   ⇒   Re ρ = ½', 800, 222);
   }, nText, rng);
   // set back behind the spiral; scaled up so it reads at the same size
-  const back = behind(0, [-0.5, -0.9, 0]);
-  placeSample(text, 11.6, back, toEye(0, back), ink, from, 2, writing(0, 0.35));
-  const stops = iconStops(STACK.length, back);
+  const tall = frame?.kind === 'tall' ? tallSpot(0, frame, 0.56, 1.06) : null;
+  const back = tall ? tall.c : behind(0, [-0.5, -0.9, 0]);
+  placeSample(text, tall ? tall.width : 11.6, back, tall ? tall.n : toEye(0, back), ink, from, 2, writing(0, 0.35));
+  const stops = iconStops(STACK.length, back, frame);
 
   // icons sit on the curve, faces turned between the viewer and the curve's tangent
   let i = from + nText;
@@ -514,26 +552,33 @@ function mathLine(ctx: CanvasRenderingContext2D, items: MathItem[], cx: number, 
 }
 
 /** Monte Carlo pricing, step by step, matching the path bundle in front of it. */
-function blackScholesInk(ink: Ink, from: number, count: number, rng: Rng) {
-  const text = sampleCanvas(1600, 560, (ctx) => {
+function blackScholesInk(ink: Ink, from: number, count: number, rng: Rng, frame?: Frame) {
+  const tall = frame?.kind === 'tall' ? tallSpot(1, frame, 0.5, 0.94) : null;
+  const W = tall ? 1180 : 1600; // portrait crops the empty margins so the lines read larger
+  const cx = W / 2;
+  const text = sampleCanvas(W, 560, (ctx) => {
     const label = (s: string, y: number) => {
       ctx.textAlign = 'center';
       ctx.font = `italic 40px ${FONT}`;
-      ctx.fillText(s, 800, y);
+      ctx.fillText(s, cx, y);
     };
     label('01', 30);
-    mathLine(ctx, ['dS', { sub: 't' }, ' = μS', { sub: 't' }, ' dt + σS', { sub: 't' }, ' dW', { sub: 't' }], 800, 100, 60);
+    mathLine(ctx, ['dS', { sub: 't' }, ' = μS', { sub: 't' }, ' dt + σS', { sub: 't' }, ' dW', { sub: 't' }], cx, 100, 60);
     label('02', 196);
     mathLine(ctx, [
       'S', { sub: 'T' }, ' = S', { sub: '0' }, ' exp', { big: '[' }, { big: '(' }, 'μ − ', { frac: ['σ²', '2'] },
       { big: ')' }, 'T + σ', { sqrt: 'T' }, ' Z', { big: ']' },
-    ], 800, 280, 60);
+    ], cx, 280, 60);
     label('03', 390);
     mathLine(ctx, [
       { hat: 'E' }, '[f(S', { sub: 'T' }, ')] = ', { frac: ['1', 'N'] }, { sum: ['i=1', 'N'] },
       ' f(S', { subsup: ['T', '(i)'] }, ')',
-    ], 800, 490, 60);
+    ], cx, 490, 60);
   }, count, rng);
+  if (tall) {
+    placeSample(text, tall.width, tall.c, tall.n, ink, from, 3, writing(0, 0.4));
+    return;
+  }
   // set back behind the path bundle; scaled up so it reads at the same size
   const back = behind(1, [0, 2.6, 0]);
   placeSample(text, 12.6, back, toEye(1, back), ink, from, 3, writing(0, 0.4));
@@ -585,7 +630,43 @@ export function hessianGraph(count: number, rng: Rng): Formation {
   return { pos, order, param };
 }
 
-function hessianInk(ink: Ink, from: number, count: number, rng: Rng) {
+/** Portrait version of the Hessian block: the matrix gets the full width, and
+ *  the left-hand side and the slice note go on lines of their own. */
+function hessianTallCanvas(ctx: CanvasRenderingContext2D) {
+  ctx.textAlign = 'center';
+  ctx.font = `italic 50px ${FONT}`;
+  ctx.fillText('hᵢⱼ = ∂²f / ∂xⱼ∂xᵢ (x₀)', 580, 40);
+  ctx.font = `italic 58px ${FONT}`;
+  ctx.fillText('H f(x₀) =', 580, 140);
+  const subs = ['₁', '₂', '₃', '₄'];
+  const cols = [190, 450, 710, 970];
+  const rowsY = [250, 360, 470, 580];
+  ctx.font = `italic 44px ${FONT}`;
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const s = r === c ? `∂²f/∂x${subs[r]}²` : `∂²f/∂x${subs[c]}∂x${subs[r]}`;
+      ctx.fillText(s, cols[c], rowsY[r]);
+    }
+  }
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.ellipse(62, 415, 40, 210, 0, Math.PI * 0.62, Math.PI * 1.38);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(1098, 415, 40, 210, 0, -Math.PI * 0.38, Math.PI * 0.38);
+  ctx.stroke();
+  ctx.font = `italic 46px ${FONT}`;
+  ctx.fillText('slice f(x₁, x₂, 0, 0):', 580, 715);
+  ctx.fillText('λ₁ > 0 > λ₂   ⇒   saddle at x₀', 580, 785);
+}
+
+function hessianInk(ink: Ink, from: number, count: number, rng: Rng, frame?: Frame) {
+  if (frame?.kind === 'tall') {
+    const spot = tallSpot(2, frame, 0.36, 0.98);
+    const text = sampleCanvas(1160, 820, hessianTallCanvas, count, rng);
+    placeSample(text, spot.width, spot.c, spot.n, ink, from, 4, writing(0, 0.4));
+    return;
+  }
   // the full 4×4 Hessian, every entry written out
   // The graph is the (x₁, x₂) slice of f through x₀; the last line says so,
   // and names what that slice shows: one positive and one negative eigenvalue.
@@ -623,7 +704,7 @@ function hessianInk(ink: Ink, from: number, count: number, rng: Rng) {
 // --------------------------------------------------------------- ink ----
 
 /** All formula and icon stars for scenes 03–05 in one buffer. */
-export function equationInk(count: number, rng: Rng): Ink {
+export function equationInk(count: number, rng: Rng, frame?: Frame): Ink {
   const ink: Ink = {
     pos: new Float32Array(count * 3),
     order: new Float32Array(count),
@@ -631,8 +712,10 @@ export function equationInk(count: number, rng: Rng): Ink {
     kind: new Float32Array(count),
   };
   const [a, b, c] = budget(count, [0.44, 0.26]);
-  riemannInk(ink, 0, a, rng);
-  blackScholesInk(ink, a, b, rng);
-  hessianInk(ink, a + b, c, rng);
+  // only the portrait layout needs its own placement; the others share the desktop one
+  const f = frame?.kind === 'tall' ? frame : undefined;
+  riemannInk(ink, 0, a, rng, f);
+  blackScholesInk(ink, a, b, rng, f);
+  hessianInk(ink, a + b, c, rng, f);
   return ink;
 }

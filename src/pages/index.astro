@@ -5,6 +5,7 @@ import { toc } from '../data/toc';
 import { fetchPosts } from '../data/rss';
 import { snapshot } from '../data/posts-snapshot';
 import { fetchPinned, pinnedSnapshot } from '../data/github';
+import { starScreenPos } from '../three/layout';
 
 // Blog posts and pinned repos are read at build time; the page then asks the
 // Pages Functions (/api/posts, /api/pinned) for fresher lists.
@@ -58,7 +59,7 @@ const carousel = {
           class="bigstar"
           type="button"
           data-go={i}
-          style={`--x:${t.pos[0]};--y:${t.pos[1]};--d:${(i * 0.7).toFixed(1)}s`}
+          style={(([cx, cy]) => `--x:${t.pos[0]};--y:${t.pos[1]};--cx:${cx.toFixed(1)};--cy:${cy.toFixed(1)}`)(starScreenPos(i, toc.length, t.pos, true))}
           aria-label={`${t.star} 로 이동`}
         >
           <span>{t.star}</span>
@@ -198,7 +199,7 @@ const carousel = {
         cards.forEach((el, k) => {
           const o = cardOpacity(m, k);
           el.style.opacity = o.toFixed(3);
-          el.style.transform = `translate(-50%, calc(-50% + ${((m - STOPS[k]) * 30).toFixed(1)}px))`;
+          el.style.setProperty('--dy', `${((m - STOPS[k]) * 30).toFixed(1)}px`);
           const live = o > 0.5;
           el.classList.toggle('live', live);
           el.inert = !live;
@@ -207,6 +208,13 @@ const carousel = {
         stars.forEach((s, i) => s.classList.toggle('on', i === active));
       };
       apply(0);
+
+      // a card taller than its screen scrolls inside; Lenis must then leave the wheel to it
+      const fitCards = () =>
+        cards.forEach((c) => c.toggleAttribute('data-lenis-prevent', c.scrollHeight > c.clientHeight + 1));
+      addEventListener('resize', fitCards, { passive: true });
+      addEventListener('load', fitCards);
+      fitCards();
 
       // normally the 3D scene publishes its (damped) morph every frame
       let mode: 'waiting' | 'scene' | 'static' = 'waiting';
@@ -260,9 +268,18 @@ const carousel = {
           count.textContent = String(at + 1);
           total.textContent = String(items.length);
           box.classList.toggle('single', items.length < 2);
+          fitCards();
         };
         box.querySelector('.prev')!.addEventListener('click', () => show(at - 1));
         box.querySelector('.next')!.addEventListener('click', () => show(at + 1));
+        // swipe sideways on touch screens; a swipe is not a tap on the link underneath
+        let sx = 0, sy = 0, swiped = false;
+        view.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; swiped = false; }, { passive: true });
+        view.addEventListener('touchend', (e) => {
+          const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+          if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) { swiped = true; show(dx < 0 ? at + 1 : at - 1); }
+        }, { passive: true });
+        view.addEventListener('click', (e) => { if (swiped) { e.preventDefault(); swiped = false; } });
         addEventListener('keydown', (e) => {
           if (!box.closest('.card')!.classList.contains('live') || e.altKey || e.metaKey || e.ctrlKey) return;
           if (e.key === 'ArrowLeft') show(at - 1);
@@ -301,6 +318,7 @@ const carousel = {
               }),
             );
             show(0);
+            fitCards();
           })
           .catch(() => {});
       });

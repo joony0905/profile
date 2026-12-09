@@ -20,6 +20,7 @@ import {
 } from '../three/shaders';
 import { cameraAt, targetAt, progressToMorph } from '../three/timeline';
 import BigStars, { type StarSpec } from './BigStars';
+import { frameFor } from '../three/layout';
 import { classifyRenderer, detectTier, FrameBudget, type GpuClass, type Tier } from '../three/perf';
 
 /** Probes WebGL once: is it there at all, and which GPU sits behind it. */
@@ -304,10 +305,14 @@ function Stars({ count }: { count: number }) {
 
 /** Formula and icon stars: small, sharp, and only alive in their own scene. */
 function InkLayer({ tier }: { tier: Tier }) {
-  const { gl } = useThree();
+  const { gl, size } = useThree();
+  // portrait screens get their own formula layout; rebuild only when that changes
+  const frame = frameFor(size.width, size.height);
+  const key = frame.kind === 'tall' ? `tall:${(Math.round(frame.aspect * 20) / 20).toFixed(2)}` : 'wide';
   const { geo, mat } = useMemo(() => {
     const rng = mulberry32(2026);
-    const ink = equationInk(INK[tier], rng);
+    const f = key === 'wide' ? undefined : frameFor(Number(key.slice(5)) * 1000, 1000);
+    const ink = equationInk(INK[tier], rng, f);
     const n = ink.order.length;
     const seed = new Float32Array(n * 3);
     for (let i = 0; i < seed.length; i++) seed[i] = rng();
@@ -337,7 +342,7 @@ function InkLayer({ tier }: { tier: Tier }) {
       blending: THREE.AdditiveBlending,
     });
     return { geo: g, mat: m };
-  }, [tier, gl]);
+  }, [tier, gl, key]);
   useEffect(() => () => { geo.dispose(); mat.dispose(); }, [geo, mat]);
   useFrame(() => {
     mat.uniforms.uMorph.value = scroll.morph;
@@ -410,6 +415,7 @@ function CameraRig() {
   const look = useMemo(() => new THREE.Vector3(), []);
   const off = useMemo(() => new THREE.Vector3(), []);
   const side = useMemo(() => new THREE.Vector3(), []);
+  const upv = useMemo(() => new THREE.Vector3(), []);
   useFrame((_, dt) => {
     // damp the scroll-driven morph so wheel steps feel continuous
     scroll.time += Math.min(dt, 0.05); // one clock for every layer
@@ -420,12 +426,11 @@ function CameraRig() {
 
     cameraAt(scroll.morph, pos.current);
     targetAt(scroll.morph, tgt.current);
-    // pull back on portrait screens so every formation fits the width,
-    // and lift the formation above the description card
-    const aspect = size.width / size.height;
-    const fit = aspect < 1.2 ? Math.pow(1.2 / aspect, 0.7) : 1;
+    // pull back on portrait screens so every formation fits the width, and
+    // move the formation out from under the card (up on portrait, left on low screens)
+    const frame = frameFor(size.width, size.height);
+    const { fit, aspect } = frame;
     const [tx, ty, tz] = tgt.current;
-    look.set(tx, ty - (aspect < 0.9 ? 1.1 : 0), tz);
     // formulas stay readable: less mouse parallax in the equation scenes
     const still = Math.max(0, 1 - Math.abs(scroll.morph - 3) / 1.3);
     const par = 1 - 0.6 * still;
@@ -442,6 +447,14 @@ function CameraRig() {
     off.applyAxisAngle(UP, scroll.yaw);
     side.crossVectors(UP, off).normalize();
     off.applyAxisAngle(side, -scroll.pitch);
+    // the look-at point slides off the target so the target lands at (shiftX, liftY) on screen
+    const dist = off.length();
+    const tan = Math.tan(THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov / 2));
+    side.crossVectors(UP, off).normalize();
+    upv.crossVectors(off, side).normalize();
+    look.set(tx, ty, tz)
+      .addScaledVector(side, -frame.shiftX * dist * tan * aspect)
+      .addScaledVector(upv, -frame.liftY * dist * tan);
     const x = tx + off.x + scroll.mouseX * 0.6 * par;
     const y = ty + off.y - scroll.mouseY * 0.4 * par;
     const z = tz + off.z;
