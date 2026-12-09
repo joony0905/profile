@@ -1,0 +1,156 @@
+// Shared GLSL for the morphing particle field.
+// `position` holds formation 0; aP1..aP5 hold formations 1..5.
+// uMorph runs 0..5; integer values are fully-formed shapes.
+
+const formation = /* glsl */ `
+uniform float uMorph;
+uniform float uTime;
+uniform float uMotion;
+
+attribute vec3 aP1;
+attribute vec3 aP2;
+attribute vec3 aP3;
+attribute vec3 aP4;
+attribute vec3 aP5;
+attribute vec4 aRand;
+attribute float aOrder;
+
+vec3 rotY(vec3 p, float a) {
+  float c = cos(a), s = sin(a);
+  return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
+}
+vec3 rotX(vec3 p, float a) {
+  float c = cos(a), s = sin(a);
+  return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z);
+}
+
+// staggered morph value for this particle: each one departs a bit later
+float localMorph(float m) {
+  float i = floor(m);
+  float f = m - i;
+  float d = aRand.w * 0.35;
+  float g = clamp((f - d) / (1.0 - 0.35), 0.0, 1.0);
+  return i + g * g * (3.0 - 2.0 * g);
+}
+
+vec3 formationAt(float mRaw, float t) {
+  float m = localMorph(clamp(mRaw, 0.0, 5.0));
+  float tm = t * uMotion;
+
+  vec3 p0 = rotY(position, tm * 0.07);
+  float r1 = length(aP1.xz);
+  vec3 p1 = rotY(aP1, tm * 1.15 / (r1 * 0.55 + 0.35));
+  vec3 p2 = rotY(aP2, tm * 0.05);
+  vec3 p3 = rotY(aP3, tm * 0.04);
+  vec3 p4 = rotY(aP4, tm * 0.035);
+  float r5 = length(aP5.xz);
+  vec3 p5 = rotY(aP5, tm * (0.05 + 0.12 / (r5 + 0.6)));
+
+  vec3 p = p0 * clamp(1.0 - abs(m - 0.0), 0.0, 1.0)
+         + p1 * clamp(1.0 - abs(m - 1.0), 0.0, 1.0)
+         + p2 * clamp(1.0 - abs(m - 2.0), 0.0, 1.0)
+         + p3 * clamp(1.0 - abs(m - 3.0), 0.0, 1.0)
+         + p4 * clamp(1.0 - abs(m - 4.0), 0.0, 1.0)
+         + p5 * clamp(1.0 - abs(m - 5.0), 0.0, 1.0);
+
+  // in-between: particles burst outward and swirl, like the reference's ring break-up
+  float s = sin(3.14159265 * fract(m));
+  vec3 burst = (aRand.xyz - 0.5) * (2.5 + aRand.w * 3.0);
+  p += burst * s * s;
+  p = rotY(p, s * (0.6 + aRand.w));
+
+  // idle breathing
+  p += 0.025 * sin(tm * 0.9 + aRand.xyz * 31.0);
+  return p;
+}
+`;
+
+export const pointsVertex = /* glsl */ `
+${formation}
+uniform float uSize;
+uniform float uPixelRatio;
+varying float vAlpha;
+varying float vTint;
+
+void main() {
+  vec3 p = formationAt(uMorph, uTime);
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+
+  // NONLINEAR chapter: the attractor is drawn on along its trajectory
+  float w3 = clamp(1.0 - abs(uMorph - 3.0), 0.0, 1.0);
+  float reveal = clamp((uMorph - 2.35) / 0.65, 0.0, 1.0);
+  float drawn = mix(1.0, mix(0.08, 1.0, step(aOrder, reveal)), w3);
+
+  float twinkle = 0.75 + 0.25 * sin(uTime * (1.5 + aRand.y * 3.0) + aRand.x * 40.0);
+  vAlpha = drawn * twinkle * (0.35 + 0.65 * aRand.z);
+  vTint = aRand.y;
+  gl_PointSize = uSize * uPixelRatio * (0.55 + aRand.z * 0.9) / -mv.z;
+}
+`;
+
+export const pointsFragment = /* glsl */ `
+uniform vec3 uColorA;
+uniform vec3 uColorB;
+varying float vAlpha;
+varying float vTint;
+void main() {
+  vec2 c = gl_PointCoord - 0.5;
+  float d = length(c);
+  float a = smoothstep(0.5, 0.0, d);
+  a *= a;
+  vec3 col = mix(uColorA, uColorB, smoothstep(0.35, 1.0, vTint));
+  gl_FragColor = vec4(col, a * vAlpha);
+}
+`;
+
+// Streak lines: each particle is a segment from its current position to where it
+// was a moment ago (in morph and time), so fast scrolling and the vortex leave trails.
+export const linesVertex = /* glsl */ `
+${formation}
+uniform float uTrailMorph;
+uniform float uTrailTime;
+uniform float uLineAlpha;
+attribute float aEnd;
+varying float vAlpha;
+varying float vTint;
+
+void main() {
+  vec3 p = formationAt(uMorph - aEnd * uTrailMorph, uTime - aEnd * uTrailTime);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  vAlpha = (1.0 - aEnd) * uLineAlpha * (0.3 + 0.7 * aRand.z);
+  vTint = aRand.y;
+}
+`;
+
+export const linesFragment = /* glsl */ `
+uniform vec3 uColorA;
+uniform vec3 uColorB;
+varying float vAlpha;
+varying float vTint;
+void main() {
+  gl_FragColor = vec4(mix(uColorA, uColorB, vTint * 0.6), vAlpha);
+}
+`;
+
+export const starsVertex = /* glsl */ `
+uniform float uTime;
+uniform float uPixelRatio;
+attribute float aSeed;
+varying float vAlpha;
+void main() {
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mv;
+  vAlpha = 0.35 + 0.65 * (0.5 + 0.5 * sin(uTime * (0.4 + aSeed * 1.6) + aSeed * 90.0));
+  gl_PointSize = (1.0 + aSeed * 2.2) * uPixelRatio;
+}
+`;
+
+export const starsFragment = /* glsl */ `
+varying float vAlpha;
+void main() {
+  float d = length(gl_PointCoord - 0.5);
+  float a = smoothstep(0.5, 0.0, d);
+  gl_FragColor = vec4(vec3(0.86, 0.9, 1.0), a * vAlpha * 0.8);
+}
+`;

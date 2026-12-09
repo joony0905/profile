@@ -1,0 +1,98 @@
+---
+import '../styles/global.css';
+import Scene from '../components/Scene.tsx';
+
+// Previz only: chapter labels follow the reference film. Real copy & UI come after review.
+const chapters = [
+  { index: '01', label: 'Market Signal' },
+  { index: '02', label: 'Price in Motion' },
+  { index: '03', label: 'Data Nodes' },
+  { index: '04', label: 'Nonlinear Systems' },
+  { index: '05', label: 'Knowledge Graph' },
+];
+---
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#05070f" />
+    <title>Dear Fintech. — Yejun</title>
+    <meta name="description" content="Yejun — full-stack engineer exploring finance through engineering." />
+  </head>
+  <body>
+    <div class="loader" id="loader" aria-hidden="true">
+      <div class="panel">
+        <span class="label">Loading the future...</span>
+        <div class="bar"><b id="loader-bar"></b></div>
+      </div>
+    </div>
+
+    <div class="stage" aria-hidden="true">
+      <Scene client:only="react" />
+    </div>
+
+    {chapters.map((c, i) => (
+      <div class="chapter" data-chapter={i}>
+        <span class="index">{c.index}</span>
+        <span class="label">{c.label}</span>
+      </div>
+    ))}
+    <div class="chapter finale" data-chapter="5">
+      <h1>Dear Fintech.</h1>
+      <p class="label">Finance<span>/</span>AI<span>/</span>Culture</p>
+    </div>
+
+    <nav class="rail" aria-hidden="true">
+      {[0, 1, 2, 3, 4, 5].map(() => <i />)}
+    </nav>
+    <div class="hint" id="hint">SCROLL</div>
+
+    <main class="track">
+      {[0, 1, 2, 3, 4, 5].map(() => <section />)}
+    </main>
+
+    <script>
+      import Lenis from 'lenis';
+
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!reduce) {
+        const lenis = new Lenis({ lerp: 0.08, wheelMultiplier: 0.9 });
+        const raf = (t: number) => { lenis.raf(t); requestAnimationFrame(raf); };
+        requestAnimationFrame(raf);
+      }
+
+      // preloader: creep while the bundle loads, finish when the scene is live
+      const loader = document.getElementById('loader')!;
+      const bar = document.getElementById('loader-bar')!;
+      let pct = 0;
+      const creep = setInterval(() => { pct = Math.min(pct + Math.random() * 9, 82); bar.style.width = pct + '%'; }, 120);
+      const finish = () => {
+        clearInterval(creep);
+        bar.style.width = '100%';
+        setTimeout(() => loader.classList.add('done'), 450);
+      };
+      window.addEventListener('scene-ready', finish, { once: true });
+      setTimeout(finish, 8000); // never trap the visitor behind the loader
+
+      // chapter labels fade with the morph value the scene publishes every frame
+      const labels = Array.from(document.querySelectorAll<HTMLElement>('[data-chapter]'));
+      const dots = Array.from(document.querySelectorAll<HTMLElement>('.rail i'));
+      const hint = document.getElementById('hint')!;
+      window.addEventListener('morph', (e) => {
+        const m = (e as CustomEvent<number>).detail;
+        labels.forEach((el) => {
+          const k = Number(el.dataset.chapter);
+          const d = Math.abs(m - k);
+          const o = Math.max(0, 1 - d * 3.2);
+          el.style.opacity = o.toFixed(3);
+          if (!el.classList.contains('finale')) el.style.transform = `translateY(${((m - k) * 24).toFixed(1)}px)`;
+        });
+        const active = Math.round(m);
+        dots.forEach((d, i) => d.classList.toggle('on', i === active));
+        hint.style.opacity = m > 0.15 ? '0' : '0.7';
+      });
+    </script>
+  </body>
+</html>

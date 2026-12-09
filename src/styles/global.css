@@ -1,0 +1,82 @@
+@import '@fontsource/instrument-serif/400.css';
+@import '@fontsource/jetbrains-mono/400.css';
+
+:root {
+  --bg: #05070f;
+  --bg-glow: #0b1535;
+  --star: #e8eeff;
+  --accent: #6ea8ff;
+  --text: #c9d3e8;
+  --muted: #94a3b8;
+  --font-serif: 'Instrument Serif', 'Times New Roman', serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+html { background: var(--bg); color: var(--text); }
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+body {
+  margin: 0;
+  font-family: var(--font-mono);
+  background: radial-gradient(ellipse at 50% 45%, var(--bg-glow) 0%, var(--bg) 62%) fixed;
+  -webkit-font-smoothing: antialiased;
+}
+
+.stage { position: fixed; inset: 0; z-index: 0; }
+
+/* scroll track: one screen per formation (+ the hold at the end) */
+.track { position: relative; z-index: 1; pointer-events: none; }
+.track section { height: 130vh; }
+.track section:last-child { height: 100vh; }
+
+.chapter {
+  position: fixed; left: 0; right: 0; bottom: 14vh; z-index: 2;
+  text-align: center; pointer-events: none; opacity: 0;
+  will-change: opacity, transform;
+}
+.label {
+  font-size: 11px; letter-spacing: 0.42em; text-transform: uppercase; color: var(--muted);
+}
+.index { display: block; margin-bottom: 10px; font-size: 10px; letter-spacing: 0.3em; color: var(--accent); opacity: 0.8; }
+
+.finale { bottom: auto; top: 50%; transform: translateY(-50%); }
+.finale h1 {
+  margin: 0 0 14px; font-family: var(--font-serif); font-weight: 400;
+  font-size: clamp(44px, 8vw, 96px); color: var(--star); letter-spacing: -0.01em;
+  text-shadow: 0 0 40px rgba(110, 168, 255, 0.25);
+}
+.finale .label { font-size: 10px; }
+.finale .label span { margin: 0 0.9em; opacity: 0.5; }
+
+.hint {
+  position: fixed; left: 50%; bottom: 4vh; transform: translateX(-50%); z-index: 2;
+  font-size: 10px; letter-spacing: 0.35em; color: var(--muted); opacity: 0.7;
+  transition: opacity 0.6s;
+}
+.rail {
+  position: fixed; right: 28px; top: 50%; transform: translateY(-50%); z-index: 2;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.rail i { width: 5px; height: 5px; border-radius: 50%; background: var(--muted); opacity: 0.35; transition: opacity 0.4s, transform 0.4s; }
+.rail i.on { opacity: 1; background: var(--accent); transform: scale(1.4); }
+
+/* preloader, after the reference's "LOADING THE FUTURE..." panel */
+.loader {
+  position: fixed; inset: 0; z-index: 10; display: grid; place-items: center;
+  background: var(--bg); transition: opacity 1s ease, visibility 1s;
+}
+.loader.done { opacity: 0; visibility: hidden; }
+.loader .panel {
+  width: min(300px, 74vw); padding: 22px 24px;
+  border: 1px solid rgba(110, 168, 255, 0.28); border-radius: 4px;
+  background: rgba(14, 24, 56, 0.35); backdrop-filter: blur(6px);
+}
+.loader .label { display: block; margin-bottom: 14px; font-size: 9px; letter-spacing: 0.3em; }
+.loader .bar { height: 2px; background: rgba(148, 163, 184, 0.2); overflow: hidden; }
+.loader .bar b { display: block; height: 100%; width: 0; background: var(--accent); box-shadow: 0 0 10px var(--accent); transition: width 0.25s; }
+
+.fallback { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .loader { transition: none; }
+}
