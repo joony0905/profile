@@ -38,7 +38,7 @@ export function frameFor(width: number, height: number): Frame {
     kind,
     aspect,
     fit,
-    liftY: kind === 'tall' ? 0.24 : 0,
+    liftY: kind === 'tall' ? 0.02 : 0,
     shiftX: kind === 'short' ? -0.42 : 0,
   };
 }

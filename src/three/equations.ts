@@ -299,8 +299,10 @@ function iconStops(n: number, avoid: V3, frame?: Frame): number[] {
   for (let t = 1; t <= 31.6; t += 0.1) {
     const q = project(cam, zetaAt(t));
     if (tall) {
-      // portrait: between the formula (top) and the card (bottom), clear of the edges
-      if (Math.abs(q[0]) > 0.6 || q[1] > fy - 0.34 || q[1] < -0.36) continue;
+      // portrait: the card sits in the middle (see global.css), so the icons go
+      // under it, or in the strip between it and the formula; clear of the edges
+      if (Math.abs(q[0]) > 0.6 || q[1] > fy - 0.32 || q[1] < -0.84) continue;
+      if (q[1] > -0.42 && q[1] < 0.2) continue;
     } else {
       if (Math.abs(q[0]) > 0.8 || q[1] > 0.4 || q[1] < -0.78) continue; // frame + star menu
       if (Math.abs(q[0]) < 0.36 && q[1] < 0.3 && q[1] > -0.46) continue; // description card (centred)
@@ -339,7 +341,7 @@ function riemannInk(ink: Ink, from: number, count: number, rng: Rng, frame?: Fra
     ctx.fillText('ζ(ρ) = 0,  0 < Re ρ < 1   ⇒   Re ρ = ½', 800, 222);
   }, nText, rng);
   // set back behind the spiral; scaled up so it reads at the same size
-  const tall = frame?.kind === 'tall' ? tallSpot(0, frame, 0.56, 1.06) : null;
+  const tall = frame?.kind === 'tall' ? tallSpot(0, frame, 0.6, 1.06) : null;
   const back = tall ? tall.c : behind(0, [-0.5, -0.9, 0]);
   placeSample(text, tall ? tall.width : 11.6, back, tall ? tall.n : toEye(0, back), ink, from, 2, writing(0, 0.35));
   const stops = iconStops(STACK.length, back, frame);
@@ -553,7 +555,7 @@ function mathLine(ctx: CanvasRenderingContext2D, items: MathItem[], cx: number, 
 
 /** Monte Carlo pricing, step by step, matching the path bundle in front of it. */
 function blackScholesInk(ink: Ink, from: number, count: number, rng: Rng, frame?: Frame) {
-  const tall = frame?.kind === 'tall' ? tallSpot(1, frame, 0.5, 0.94) : null;
+  const tall = frame?.kind === 'tall' ? tallSpot(1, frame, 0.54, 0.94) : null;
   const W = tall ? 1180 : 1600; // portrait crops the empty margins so the lines read larger
   const cx = W / 2;
   const text = sampleCanvas(W, 560, (ctx) => {
@@ -662,7 +664,7 @@ function hessianTallCanvas(ctx: CanvasRenderingContext2D) {
 
 function hessianInk(ink: Ink, from: number, count: number, rng: Rng, frame?: Frame) {
   if (frame?.kind === 'tall') {
-    const spot = tallSpot(2, frame, 0.36, 0.98);
+    const spot = tallSpot(2, frame, 0.55, 0.8);
     const text = sampleCanvas(1160, 820, hessianTallCanvas, count, rng);
     placeSample(text, spot.width, spot.c, spot.n, ink, from, 4, writing(0, 0.4));
     return;

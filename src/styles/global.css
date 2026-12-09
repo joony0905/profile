@@ -205,19 +205,40 @@ html.static .stage {
   .card-contact h2 { font-size: 44px; }
 }
 
-/* portrait: the card sits at the bottom and the graph above it */
+/* portrait: the card stays centred (below the star row) and turns more see-through,
+   so the graph behind it keeps showing */
 @media (max-aspect-ratio: 9/10) {
   .card {
-    top: auto; bottom: max(14px, env(safe-area-inset-bottom)); width: min(460px, calc(100vw - 24px));
-    max-height: calc(100svh - 13svh - 44px); overflow-y: auto;
-    transform: translate(-50%, var(--dy, 0px)); padding: 18px 18px 14px;
+    top: calc(50% + 5svh); width: min(460px, calc(100vw - 24px));
+    max-height: calc(100svh - 13svh - 44px); overflow-y: auto; padding: 18px 18px 14px;
+    background: linear-gradient(160deg, rgba(16, 26, 62, var(--card-a, 0.5)), rgba(6, 10, 26, calc(var(--card-a, 0.5) + 0.04)));
+    backdrop-filter: blur(var(--card-blur, 6px)); -webkit-backdrop-filter: blur(var(--card-blur, 6px));
+    border-color: rgba(140, 175, 255, 0.18);
   }
+  .card h2, .card p, .card .timeline strong, .card .timeline span, .post strong, .post .sub, .card .chips li, .card .links a {
+    text-shadow: 0 1px 8px rgba(3, 5, 14, 0.9);
+  }
+  .post { background: rgba(10, 16, 40, 0.22); }
   .card h2 { font-size: 26px; }
   .card .motto { font-size: 17px; }
   .card .timeline li { padding: 6px 0; }
   .card .timeline li::before { top: 12px; }
   .card .links a { margin-top: 8px; }
   .card-contact h2 { font-size: 42px; }
+}
+
+/* small phones: a little tighter so even the timeline fits without scrolling inside */
+@media (max-aspect-ratio: 9/10) and (max-height: 700px) {
+  .card { padding: 14px 16px 10px; }
+  .card h2 { font-size: 23px; margin-bottom: 6px; }
+  .card .motto { font-size: 15px; margin-bottom: 8px; }
+  .card .timeline li { padding: 3px 0; gap: 0; }
+  .card .timeline li::before { top: 9px; }
+  .card .timeline strong { font-size: 14px; }
+  .card .timeline span { font-size: 11.5px; line-height: 1.4; }
+  .post { padding: 10px 12px; gap: 4px; }
+  .post strong { font-size: 14.5px; }
+  .card .links a { min-height: 36px; }
 }
 
 /* landscape phones: the card moves to the right, the graph to the left */
