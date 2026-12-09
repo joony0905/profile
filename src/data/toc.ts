@@ -99,6 +99,6 @@ export const toc: Entry[] = [
       { label: 'Email · ss939552@gmail.com', href: 'mailto:ss939552@gmail.com' },
       { label: 'Instagram · @dearfintech', href: 'https://instagram.com/dearfintech', external: true },
     ],
-    pos: [86, 70],
+    pos: [90, 70],
   },
 ];
