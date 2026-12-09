@@ -9,7 +9,7 @@
 
 import type { Rng } from './shapes';
 import { zeta } from './math';
-import { siOpenjdk, siPython, siSpringboot, siFastapi, siRedis, siHuggingface, siReact, siTailwindcss } from 'simple-icons';
+import { siOpenjdk, siPython, siSpringboot, siFastapi, siRedis, siReact, siTailwindcss } from 'simple-icons';
 
 type V3 = [number, number, number];
 /** `param` holds two graph coordinates per particle for live highlights (−9 = not on the graph). */
@@ -249,7 +249,6 @@ export const STACK = [
   { name: 'Spring Boot', path: siSpringboot.path },
   { name: 'FastAPI', path: siFastapi.path },
   { name: 'Redis', path: siRedis.path },
-  { name: 'Hugging Face', path: siHuggingface.path },
   { name: 'React', path: siReact.path },
   { name: 'Tailwind CSS', path: siTailwindcss.path },
 ];
