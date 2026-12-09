@@ -12,6 +12,7 @@ export interface Entry {
   timeline?: [string, string, string][]; // [when, what, detail]
   chips?: string[];
   posts?: boolean; // the blog carousel
+  oss?: { text: string; link: Link }; // an open-source line with its PR linked inline
   links: Link[];
   pos: [number, number];
 }
@@ -65,10 +66,9 @@ export const toc: Entry[] = [
     title: 'Writing & Open Source',
     motto: 'Find structure within complexity.',
     posts: true,
-    lines: ['🤗 Hugging Face LightEval · IFEval-Ko 기여 (PR #1503)'],
+    oss: { text: '🤗 Hugging Face LightEval · IFEval-Ko', link: { label: 'PR #1503', href: 'https://github.com/huggingface/lighteval/pull/1503' } },
     links: [
       { label: 'dearfintech.dev', href: 'https://dearfintech.dev', external: true },
-      { label: 'LightEval PR #1503', href: 'https://github.com/huggingface/lighteval/pull/1503', external: true },
     ],
     pos: [90, 30],
   },

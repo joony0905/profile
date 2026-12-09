@@ -84,6 +84,9 @@ html.dragging, html.dragging body { cursor: grabbing; user-select: none; }
 .card .timeline strong { font-size: 15px; font-weight: 600; color: var(--star); }
 .card .timeline span { font-size: 12.5px; line-height: 1.5; color: var(--muted); }
 .card .oss { margin-top: 14px !important; font-size: 13px !important; }
+.card .oss a { color: var(--star); text-decoration: none; border-bottom: 1px solid rgba(110, 168, 255, 0.5); }
+.card .oss a:hover, .card .oss a:focus-visible { color: #fff; border-color: #fff; outline: none; }
+.card .oss a b { margin-left: 3px; font-weight: 400; color: var(--accent); }
 .card .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; padding: 0; list-style: none; }
 .card .chips li { padding: 3px 9px; border: 1px solid rgba(140, 175, 255, 0.25); border-radius: 99px; font-family: var(--font-mono); font-size: 11px; color: var(--text); }
 .card .links { display: flex; flex-wrap: wrap; column-gap: 14px; }

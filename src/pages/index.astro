@@ -83,7 +83,9 @@ if (!fresh) console.warn('[rss] feed unreachable at build time, using the snapsh
             <p class="post-count"><b>1</b> / <span>{posts.length}</span> · 최신 글</p>
           </div>
         )}
-        {t.posts && t.lines?.map((l) => <p class="oss">{l}</p>)}
+        {t.oss && (
+          <p class="oss">{t.oss.text} <a href={t.oss.link.href} target="_blank" rel="noopener noreferrer">{t.oss.link.label}<b aria-hidden="true">↗</b></a></p>
+        )}
         <div class="links">
           {t.links.map((l) => (
             <a href={l.href} {...(l.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
