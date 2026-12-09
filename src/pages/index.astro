@@ -73,7 +73,6 @@ if (!fresh) console.warn('[rss] feed unreachable at build time, using the snapsh
                   <time>{p.date}</time>
                   <strong>{p.title}</strong>
                   {p.subtitle && <span class="sub">{p.subtitle}</span>}
-                  {p.excerpt && <span class="ex">{p.excerpt}</span>}
                 </a>
               ))}
             </div>
@@ -224,7 +223,7 @@ if (!fresh) console.warn('[rss] feed unreachable at build time, using the snapsh
         // fresher posts from the edge (Cloudflare Pages Function); the baked-in list stays if this fails
         fetch('/api/posts', { headers: { accept: 'application/json' } })
           .then((r) => (r.ok ? r.json() : null))
-          .then((data: { posts?: { title: string; subtitle: string; href: string; date: string; excerpt: string }[] } | null) => {
+          .then((data: { posts?: { title: string; subtitle: string; href: string; date: string }[] } | null) => {
             const list = data?.posts?.filter((p) => /^https:\/\/dearfintech\.dev\//.test(p.href));
             if (!list?.length) return;
             view.replaceChildren(
@@ -244,7 +243,6 @@ if (!fresh) console.warn('[rss] feed unreachable at build time, using the snapsh
                 add('time', '', p.date);
                 add('strong', '', p.title);
                 add('span', 'sub', p.subtitle);
-                add('span', 'ex', p.excerpt);
                 return a;
               }),
             );
