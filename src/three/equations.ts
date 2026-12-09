@@ -148,10 +148,10 @@ export const EQ_CAMERA: { eye: V3; target: V3 }[] = [
   { eye: [2.0, 2.2, 10.5], target: [0, 0.4, 0] }, // 05 hessian
 ];
 const toEye = (k: number, c: V3) => sub(EQ_CAMERA[k].eye, c);
-/** A point floating in front of the graph, between it and the viewer. */
-const inFront = (k: number, lift: V3): V3 => {
+/** A point set back behind the graph, so the graph passes in front of it. */
+const behind = (k: number, lift: V3, depth = 4): V3 => {
   const t = EQ_CAMERA[k].target;
-  return add(add(t, scale(norm(toEye(k, t)), 3.2)), lift);
+  return add(add(t, scale(norm(toEye(k, t)), -depth)), lift);
 };
 
 // ------------------------------------------------- 03 · RIEMANN ZETA ----
@@ -289,9 +289,10 @@ function riemannInk(ink: Ink, from: number, count: number, rng: Rng) {
     ctx.font = `italic 66px ${FONT}`;
     ctx.fillText('ζ(ρ) = 0   ⇒   Re(ρ) = ½', 800, 222);
   }, nText, rng);
-  const front = inFront(0, [-0.3, -0.5, 0]);
-  placeSample(text, 6.4, front, toEye(0, front), ink, from, 2, writing(0, 0.35));
-  const stops = iconStops(STACK.length, front);
+  // set back behind the spiral; scaled up so it reads at the same size
+  const back = behind(0, [-0.5, -0.9, 0]);
+  placeSample(text, 11.6, back, toEye(0, back), ink, from, 2, writing(0, 0.35));
+  const stops = iconStops(STACK.length, back);
 
   // icons sit on the curve, faces turned between the viewer and the curve's tangent
   let i = from + nText;
@@ -378,8 +379,9 @@ function blackScholesInk(ink: Ink, from: number, count: number, rng: Rng) {
       y += size * 1.75;
     }
   }, count, rng);
-  const front = inFront(1, [0, 1.3, 0]);
-  placeSample(text, 6.6, front, toEye(1, front), ink, from, 3, writing(0, 0.4));
+  // set back behind the price surface; scaled up so it reads at the same size
+  const back = behind(1, [0, 2.3, 0]);
+  placeSample(text, 12.6, back, toEye(1, back), ink, from, 3, writing(0, 0.4));
 }
 
 // ---------------------------------------------------- 05 · HESSIAN ----
@@ -448,8 +450,9 @@ function hessianInk(ink: Ink, from: number, count: number, rng: Rng) {
     ctx.ellipse(1525, 345, 48, 230, 0, -Math.PI * 0.38, Math.PI * 0.38);
     ctx.stroke();
   }, count, rng);
-  const front = inFront(2, [0, 1.2, 0]);
-  placeSample(text, 6.8, front, toEye(2, front), ink, from, 4, writing(0, 0.4));
+  // set back behind the saddle; scaled up so it reads at the same size
+  const back = behind(2, [0, 2.1, 0]);
+  placeSample(text, 12.8, back, toEye(2, back), ink, from, 4, writing(0, 0.4));
 }
 
 // --------------------------------------------------------------- ink ----
