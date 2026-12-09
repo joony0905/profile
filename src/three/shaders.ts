@@ -2,7 +2,39 @@
 // `position` holds formation 0; aP1..aP5 hold formations 1..5.
 // uMorph runs 0..5; integer values are fully-formed shapes.
 
+// Shared helpers + motion for the equation scenes (also used by the ink layer).
+const common = /* glsl */ `
+uniform vec3 uPivot2;
+uniform vec3 uAxis2;
+uniform vec3 uPivot3;
+uniform vec3 uPivot4;
+
+vec3 rotY(vec3 p, float a) {
+  float c = cos(a), s = sin(a);
+  return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
+}
+vec3 rotX(vec3 p, float a) {
+  float c = cos(a), s = sin(a);
+  return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z);
+}
+vec3 rotAxis(vec3 v, vec3 k, float a) {
+  return v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1.0 - cos(a));
+}
+// 03: the zeta spiral turns about the view axis and sways in depth
+vec3 zetaMotion(vec3 p, float tm) {
+  vec3 d = p - uPivot2;
+  d = rotAxis(d, uAxis2, 0.5 * sin(tm * 0.2) + tm * 0.04);
+  d = rotY(d, 0.32 * sin(tm * 0.13));
+  return uPivot2 + d;
+}
+// 04/05: a slow swing of the surface around its centre
+vec3 swing(vec3 p, vec3 pivot, float tm, float phase) {
+  return pivot + rotY(p - pivot, 0.24 * sin(tm * 0.16 + phase));
+}
+`;
+
 const formation = /* glsl */ `
+${common}
 uniform float uMorph;
 uniform float uTime;
 uniform float uMotion;
@@ -14,15 +46,7 @@ attribute vec3 aP4;
 attribute vec3 aP5;
 attribute vec4 aRand;
 attribute vec3 aOrder; // writing order for scenes 03, 04, 05
-
-vec3 rotY(vec3 p, float a) {
-  float c = cos(a), s = sin(a);
-  return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
-}
-vec3 rotX(vec3 p, float a) {
-  float c = cos(a), s = sin(a);
-  return vec3(p.x, c * p.y - s * p.z, s * p.y + c * p.z);
-}
+attribute vec4 aParam; // graph coords: x zeta t, y BS spot, zw hessian (x, y); negative/9 = none
 
 // staggered morph value for this particle: each one departs a bit later
 float localMorph(float m) {
@@ -37,15 +61,16 @@ vec3 formationAt(float mRaw, float t) {
   float m = localMorph(clamp(mRaw, 0.0, 5.0));
   float tm = t * uMotion;
 
-  vec3 p0 = rotY(position, tm * 0.07);
+  // 01: the ring and its halo orbit the centre, inner stars faster
+  vec3 p0 = rotY(position, tm * 0.95 / (length(position.xz) * 0.5 + 0.35));
   float r1 = length(aP1.xz);
   vec3 p1 = rotY(aP1, tm * 1.15 / (r1 * 0.55 + 0.35));
   // equation scenes hold still so the formulas stay readable
-  vec3 p2 = aP2;
-  vec3 p3 = aP3;
-  vec3 p4 = aP4;
+  vec3 p2 = zetaMotion(aP2, tm);
+  vec3 p3 = swing(aP3, uPivot3, tm, 0.0);
+  vec3 p4 = swing(aP4, uPivot4, tm, 1.7);
   float r5 = length(aP5.xz);
-  vec3 p5 = rotY(aP5, tm * (0.05 + 0.12 / (r5 + 0.6)));
+  vec3 p5 = rotY(aP5, tm * (0.1 + 0.9 / (r5 + 0.8))); // 06: the galaxy turns, inner rings faster
 
   vec3 p = p0 * clamp(1.0 - abs(m - 0.0), 0.0, 1.0)
          + p1 * clamp(1.0 - abs(m - 1.0), 0.0, 1.0)
@@ -69,6 +94,7 @@ vec3 formationAt(float mRaw, float t) {
 
 export const pointsVertex = /* glsl */ `
 ${formation}
+uniform vec2 uMouse;
 uniform float uSize;
 uniform float uPixelRatio;
 varying float vAlpha;
@@ -108,7 +134,33 @@ void main() {
 
   // a rare few become bright four-point stars
   vSpark = step(0.993, aRand.z) * (0.4 + 0.6 * deep);
-  float size = uSize * uPixelRatio * (0.55 + aRand.z * 0.9) / -mv.z;
+
+  // live highlights on the graphs
+  float w2 = clamp(1.0 - abs(uMorph - 2.0) * 1.5, 0.0, 1.0);
+  float w3 = clamp(1.0 - abs(uMorph - 3.0) * 1.5, 0.0, 1.0);
+  float w4 = clamp(1.0 - abs(uMorph - 4.0) * 1.5, 0.0, 1.0);
+  float boost = 0.0;
+  if (aParam.x >= 0.0) {
+    // 03: light flows along the spiral as t increases
+    boost += w2 * 2.4 * pow(fract(aParam.x * 3.0 - uTime * 0.16), 7.0);
+  }
+  if (aParam.y >= 0.0) {
+    // 04: time to expiry sweeps down the surface; the cursor picks the spot price
+    float tau = clamp((aOrder.y - 0.35) / 0.65, 0.0, 1.0);
+    float sweep = 1.0 - fract(uTime * 0.09);
+    boost += w3 * 1.6 * exp(-pow((tau - sweep) * 14.0, 2.0));
+    boost += w3 * 2.2 * exp(-pow((aParam.y - (uMouse.x * 0.5 + 0.5)) * 26.0, 2.0));
+  }
+  if (aParam.z > -5.0) {
+    // 05: curvature ripples out from x0; the cursor is a probe on the surface
+    float r = length(aParam.zw);
+    boost += w4 * 1.8 * pow(fract(r * 1.6 - uTime * 0.22), 9.0);
+    vec2 m = vec2(uMouse.x, -uMouse.y) * 1.1;
+    vec2 dm = aParam.zw - m;
+    boost += w4 * 2.6 * exp(-dot(dm, dm) * 14.0);
+  }
+  vAlpha *= 1.0 + boost;
+  float size = uSize * uPixelRatio * (0.55 + aRand.z * 0.9) / -mv.z * (1.0 + 0.45 * min(boost, 2.0));
   gl_PointSize = size * (1.0 + vSpark * 5.0);
 }
 `;
@@ -197,6 +249,9 @@ void main() {
 // Ink layer: formulas and icons for scenes 03-05. Each star flies in from a
 // scatter position as its scene arrives, in writing order, and leaves with it.
 export const inkVertex = /* glsl */ `
+${common}
+uniform float uMotion;
+attribute float aKind; // 0 formula, 1 icon riding the zeta spiral
 uniform float uMorph;
 uniform float uTime;
 uniform float uSize;
@@ -212,8 +267,9 @@ void main() {
   float written = smoothstep(aOrder, aOrder + 0.05, reveal);
   float e = w * w * (3.0 - 2.0 * w);
   e *= (uMorph < aScene) ? written : 1.0;
-  vec3 scatter = position + (aSeed - 0.5) * 7.0;
-  vec3 p = mix(scatter, position, e);
+  vec3 home = aKind > 0.5 ? zetaMotion(position, uTime * uMotion) : position;
+  vec3 scatter = home + (aSeed - 0.5) * 7.0;
+  vec3 p = mix(scatter, home, e);
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float twinkle = 0.8 + 0.2 * sin(uTime * (1.2 + aSeed.x * 2.5) + aSeed.y * 40.0);

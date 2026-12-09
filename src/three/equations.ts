@@ -12,8 +12,9 @@ import { zeta, bsCall } from './math';
 import { siOpenjdk, siPython, siSpringboot, siFastapi, siRedis, siHuggingface } from 'simple-icons';
 
 type V3 = [number, number, number];
-export interface Formation { pos: Float32Array; order: Float32Array }
-export interface Ink { pos: Float32Array; order: Float32Array; scene: Float32Array }
+/** `param` holds two graph coordinates per particle for live highlights (−9 = not on the graph). */
+export interface Formation { pos: Float32Array; order: Float32Array; param: Float32Array }
+export interface Ink { pos: Float32Array; order: Float32Array; scene: Float32Array; kind: Float32Array }
 
 const FONT = '"Times New Roman", "Liberation Serif", "DejaVu Serif", serif';
 
@@ -148,6 +149,14 @@ export const EQ_CAMERA: { eye: V3; target: V3 }[] = [
   { eye: [2.0, 2.2, 10.5], target: [0, 0.4, 0] }, // 05 hessian
 ];
 const toEye = (k: number, c: V3) => sub(EQ_CAMERA[k].eye, c);
+
+/** Centres the equation graphs move around (see `common` in shaders.ts). */
+export const MOTION = {
+  pivot2: [-0.3, 0.5, 0] as V3, // zeta spiral
+  axis2: norm(toEye(0, EQ_CAMERA[0].target)), // view axis for the spiral's turn
+  pivot3: [-0.2, -1.0, 0] as V3, // black-scholes surface
+  pivot4: [0.4, -1.6, 0] as V3, // hessian saddle
+};
 /** A point set back behind the graph, so the graph passes in front of it. */
 const behind = (k: number, lift: V3, depth = 4): V3 => {
   const t = EQ_CAMERA[k].target;
@@ -194,12 +203,14 @@ function zetaAt(t: number): V3 {
 export function riemannGraph(count: number, rng: Rng): Formation {
   const pos = new Float32Array(count * 3);
   const order = new Float32Array(count);
+  const param = new Float32Array(count * 2).fill(-9);
   const [nCurve, nZeros, nGrid, nDust] = budget(count, [0.56, 0.04, 0.2]);
   let i = 0;
   for (let k = 0; k < nCurve; k++, i++) {
     const t = rng() * T_MAX;
     put(pos, i, zetaAt(t), 0.012, rng);
     order[i] = 0.3 + 0.7 * (t / T_MAX);
+    param[i * 2] = t / T_MAX;
   }
   for (let k = 0; k < nZeros; k++, i++) {
     const z = ZEROS[k % ZEROS.length];
@@ -223,7 +234,7 @@ export function riemannGraph(count: number, rng: Rng): Formation {
     order[i] = rng() * 0.3;
   }
   fieldDust(pos, order, i, nDust, rng);
-  return { pos, order };
+  return { pos, order, param };
 }
 
 // The developer's stack, skewered on the zeta spiral like beads.
@@ -311,6 +322,7 @@ function riemannInk(ink: Ink, from: number, count: number, rng: Rng) {
     }, n - nRing, rng, 0.55);
     const when = 0.3 + 0.7 * (t / T_MAX);
     placeSample(glyph, 1.3, c, face, ink, i, 2, () => when + rng() * 0.04);
+    ink.kind.fill(1, i, i + n - nRing);
     i += n - nRing;
     // a bead ring around the icon, so it reads as threaded onto the curve
     const { r, up } = planeBasis(face);
@@ -320,6 +332,7 @@ function riemannInk(ink: Ink, from: number, count: number, rng: Rng) {
       ink.pos.set(add(c, add(scale(r, Math.cos(a) * rad), scale(up, Math.sin(a) * rad))), i * 3);
       ink.order[i] = when;
       ink.scene[i] = 2;
+      ink.kind[i] = 1;
     }
   });
 }
@@ -339,6 +352,7 @@ function bsPlace(S: number, tau: number): V3 {
 export function blackScholesGraph(count: number, rng: Rng): Formation {
   const pos = new Float32Array(count * 3);
   const order = new Float32Array(count);
+  const param = new Float32Array(count * 2).fill(-9);
   const [nSurf, nPayoff, nDust] = budget(count, [0.72, 0.08]);
   let i = 0;
   for (let k = 0; k < nSurf; k++, i++) {
@@ -353,13 +367,16 @@ export function blackScholesGraph(count: number, rng: Rng): Formation {
     }
     put(pos, i, bsPlace(S, Math.max(tau, 0.002)), roll < 0.8 ? 0.008 : 0.03, rng);
     order[i] = 0.35 + 0.65 * tau;
+    param[i * 2] = (S - 55) / 90;
   }
   for (let k = 0; k < nPayoff; k++, i++) {
-    put(pos, i, bsPlace(55 + rng() * 90, 0), 0.012, rng);
+    const S = 55 + rng() * 90;
+    put(pos, i, bsPlace(S, 0), 0.012, rng);
     order[i] = 0.35;
+    param[i * 2] = (S - 55) / 90;
   }
   fieldDust(pos, order, i, nDust, rng);
-  return { pos, order };
+  return { pos, order, param };
 }
 
 function blackScholesInk(ink: Ink, from: number, count: number, rng: Rng) {
@@ -397,6 +414,7 @@ function hessPlace(x: number, y: number, lift = 0): V3 {
 export function hessianGraph(count: number, rng: Rng): Formation {
   const pos = new Float32Array(count * 3);
   const order = new Float32Array(count);
+  const param = new Float32Array(count * 2).fill(-9);
   const [nSurf, nAxes, nDust] = budget(count, [0.72, 0.1]);
   const R = 4.4;
   let i = 0;
@@ -412,16 +430,20 @@ export function hessianGraph(count: number, rng: Rng): Formation {
     }
     put(pos, i, hessPlace(x, y), roll < 0.84 ? 0.008 : 0.03, rng);
     order[i] = 0.35 + 0.65 * (Math.hypot(x, y) / (R * 1.42));
+    param[i * 2] = x / R;
+    param[i * 2 + 1] = y / R;
   }
   for (let k = 0; k < nAxes; k++, i++) {
     const s = (rng() * 2 - 1) * R;
     const roll = rng();
-    const p = roll < 0.42 ? hessPlace(s, 0, 0.02) : roll < 0.84 ? hessPlace(0, s, 0.02) : hessPlace(gauss(rng) * 0.1, gauss(rng) * 0.1);
-    put(pos, i, p, 0.008, rng);
+    const [x, y] = roll < 0.42 ? [s, 0] : roll < 0.84 ? [0, s] : [gauss(rng) * 0.1, gauss(rng) * 0.1];
+    put(pos, i, hessPlace(x, y, roll < 0.84 ? 0.02 : 0), 0.008, rng);
     order[i] = 0.35 + 0.65 * Math.abs(s) / R;
+    param[i * 2] = x / R;
+    param[i * 2 + 1] = y / R;
   }
   fieldDust(pos, order, i, nDust, rng);
-  return { pos, order };
+  return { pos, order, param };
 }
 
 function hessianInk(ink: Ink, from: number, count: number, rng: Rng) {
@@ -463,6 +485,7 @@ export function equationInk(count: number, rng: Rng): Ink {
     pos: new Float32Array(count * 3),
     order: new Float32Array(count),
     scene: new Float32Array(count),
+    kind: new Float32Array(count),
   };
   const [a, b, c] = budget(count, [0.44, 0.26]);
   riemannInk(ink, 0, a, rng);

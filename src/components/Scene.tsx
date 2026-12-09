@@ -8,7 +8,7 @@ import {
   vortex,
   galaxy,
 } from '../three/shapes';
-import { riemannGraph, blackScholesGraph, hessianGraph, equationInk } from '../three/equations';
+import { riemannGraph, blackScholesGraph, hessianGraph, equationInk, MOTION } from '../three/equations';
 import { inkVertex, inkFragment } from '../three/shaders';
 import {
   pointsVertex,
@@ -40,7 +40,9 @@ const reducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Shared scroll state, read every frame (no React re-renders). */
-const scroll = { morph: 0, prevMorph: 0, mouseX: 0, mouseY: 0 };
+const scroll = { morph: 0, prevMorph: 0, mouseX: 0, mouseY: 0, time: 0 };
+
+const v3 = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2]);
 
 function scrollProgress(): number {
   const max = document.documentElement.scrollHeight - window.innerHeight;
@@ -57,15 +59,21 @@ function buildFormations(count: number) {
   const p2 = z.pos, p3 = b.pos, p4 = h.pos;
   // writing order per equation scene, packed as vec3 (03, 04, 05)
   const order = new Float32Array(count * 3);
+  // graph coordinates for live highlights: x zeta t, y BS spot, zw hessian (x, y)
+  const param = new Float32Array(count * 4);
   for (let i = 0; i < count; i++) {
     order[i * 3] = z.order[i];
     order[i * 3 + 1] = b.order[i];
     order[i * 3 + 2] = h.order[i];
+    param[i * 4] = z.param[i * 2];
+    param[i * 4 + 1] = b.param[i * 2];
+    param[i * 4 + 2] = h.param[i * 2];
+    param[i * 4 + 3] = h.param[i * 2 + 1];
   }
   const p5 = galaxy(count, rng);
   const rand = new Float32Array(count * 4);
   for (let i = 0; i < rand.length; i++) rand[i] = rng();
-  return { p0, p1, p2, p3, p4, p5, order, rand };
+  return { p0, p1, p2, p3, p4, p5, order, param, rand };
 }
 
 type Formations = ReturnType<typeof buildFormations>;
@@ -80,6 +88,7 @@ function pointsGeometry(f: Formations) {
   g.setAttribute('aP5', new THREE.BufferAttribute(f.p5, 3));
   g.setAttribute('aRand', new THREE.BufferAttribute(f.rand, 4));
   g.setAttribute('aOrder', new THREE.BufferAttribute(f.order, 3));
+  g.setAttribute('aParam', new THREE.BufferAttribute(f.param, 4));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 12);
   return g;
 }
@@ -127,6 +136,10 @@ function Particles({ tier }: { tier: Tier }) {
       uMotion: { value: motion },
       uColorA: { value: COLOR_A },
       uColorB: { value: COLOR_B },
+      uPivot2: { value: v3(MOTION.pivot2) },
+      uAxis2: { value: v3(MOTION.axis2) },
+      uPivot3: { value: v3(MOTION.pivot3) },
+      uPivot4: { value: v3(MOTION.pivot4) },
     }),
     [motion],
   );
@@ -138,6 +151,7 @@ function Particles({ tier }: { tier: Tier }) {
         uniforms: {
           ...shared,
           uSize: { value: tier === 'low' ? 40 : 24 },
+          uMouse: { value: new THREE.Vector2() },
           uPixelRatio: { value: Math.min(gl.getPixelRatio(), 2) },
         },
         transparent: true,
@@ -175,16 +189,19 @@ function Particles({ tier }: { tier: Tier }) {
   );
 
   useFrame((_, dt) => {
-    const t = shared.uTime.value + Math.min(dt, 0.05);
-    shared.uTime.value = t;
+    shared.uTime.value = scroll.time;
+    (pMat.uniforms.uMouse.value as THREE.Vector2).set(scroll.mouseX, scroll.mouseY);
     shared.uMorph.value = scroll.morph;
     const velocity = scroll.morph - scroll.prevMorph;
     // vortex chapter and any fast scroll get long streaks
     const w1 = Math.max(0, 1 - Math.abs(scroll.morph - 1));
     const transition = Math.sin(Math.PI * (scroll.morph % 1));
     lMat.uniforms.uTrailMorph.value = THREE.MathUtils.clamp(velocity * 5, -0.18, 0.18);
-    lMat.uniforms.uTrailTime.value = 0.05 + w1 * 0.22 * motion;
-    lMat.uniforms.uLineAlpha.value = 0.1 + 0.38 * w1 + 0.28 * transition;
+    // orbiting scenes (ring, vortex, galaxy) leave star trails
+    const w0 = Math.max(0, 1 - Math.abs(scroll.morph - 0));
+    const w5 = Math.max(0, 1 - Math.abs(scroll.morph - 5));
+    lMat.uniforms.uTrailTime.value = 0.05 + (w0 * 0.16 + w1 * 0.22 + w5 * 0.2) * motion;
+    lMat.uniforms.uLineAlpha.value = 0.1 + 0.2 * w0 + 0.38 * w1 + 0.22 * w5 + 0.28 * transition;
   });
 
   return (
@@ -250,6 +267,7 @@ function InkLayer({ tier }: { tier: Tier }) {
     g.setAttribute('aOrder', new THREE.BufferAttribute(ink.order, 1));
     g.setAttribute('aScene', new THREE.BufferAttribute(ink.scene, 1));
     g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 3));
+    g.setAttribute('aKind', new THREE.BufferAttribute(ink.kind, 1));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 20);
     const m = new THREE.ShaderMaterial({
       vertexShader: inkVertex,
@@ -258,6 +276,11 @@ function InkLayer({ tier }: { tier: Tier }) {
         uMorph: { value: 0 },
         uTime: { value: 0 },
         uSize: { value: tier === 'low' ? 15 : 12 },
+        uMotion: { value: reducedMotion() ? 0 : 1 },
+        uPivot2: { value: v3(MOTION.pivot2) },
+        uAxis2: { value: v3(MOTION.axis2) },
+        uPivot3: { value: v3(MOTION.pivot3) },
+        uPivot4: { value: v3(MOTION.pivot4) },
         uPixelRatio: { value: Math.min(gl.getPixelRatio(), 2) },
       },
       transparent: true,
@@ -267,9 +290,9 @@ function InkLayer({ tier }: { tier: Tier }) {
     return { geo: g, mat: m };
   }, [tier, gl]);
   useEffect(() => () => { geo.dispose(); mat.dispose(); }, [geo, mat]);
-  useFrame((_, dt) => {
+  useFrame(() => {
     mat.uniforms.uMorph.value = scroll.morph;
-    mat.uniforms.uTime.value += Math.min(dt, 0.05);
+    mat.uniforms.uTime.value = scroll.time;
   });
   return <points geometry={geo} material={mat} frustumCulled={false} />;
 }
@@ -337,6 +360,7 @@ function CameraRig() {
   const look = useMemo(() => new THREE.Vector3(), []);
   useFrame((_, dt) => {
     // damp the scroll-driven morph so wheel steps feel continuous
+    scroll.time += Math.min(dt, 0.05); // one clock for every layer
     const goal = progressToMorph(scrollProgress());
     scroll.prevMorph = scroll.morph;
     scroll.morph += (goal - scroll.morph) * (1 - Math.exp(-dt * 3.5));
