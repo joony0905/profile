@@ -40,11 +40,6 @@ html.dragging, html.dragging body { cursor: grabbing; user-select: none; }
   font-size: 11px; letter-spacing: 0.42em; text-transform: uppercase; color: var(--muted);
 }
 
-.hint {
-  position: fixed; left: 50%; bottom: 4vh; transform: translateX(-50%); z-index: 2;
-  font-size: 10px; letter-spacing: 0.35em; color: var(--muted); opacity: 0.7;
-  transition: opacity 0.6s;
-}
 /* constellation table of contents */
 .constellation { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
 .constellation .lines { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -106,7 +101,6 @@ html.dragging, html.dragging body { cursor: grabbing; user-select: none; }
   .card h2 { font-size: 26px; }
   .bigstar span { font-size: 9px; letter-spacing: 0.18em; }
   .bigstar { width: 48px; height: 48px; }
-  .hint { display: none; }
 }
 
 /* preloader, after the reference's "LOADING THE FUTURE..." panel */

@@ -57,7 +57,7 @@ if (!fresh) console.warn('[rss] feed unreachable at build time, using the snapsh
         {t.timeline && (
           <ol class="timeline">
             {t.timeline.map(([when, what, detail]) => (
-              <li><time>{when}</time><strong>{what}</strong><span>{detail}</span></li>
+              <li><time>{when}</time><strong>{what}</strong><span>{detail.split('\n').map((d, k) => (k ? <><br />{d}</> : d))}</span></li>
             ))}
           </ol>
         )}
@@ -96,14 +96,12 @@ if (!fresh) console.warn('[rss] feed unreachable at build time, using the snapsh
 
     <noscript>
       <style>
-        .loader, .stage, .hint, .track, .constellation { display: none; }
+        .loader, .stage, .track, .constellation { display: none; }
         .card { position: relative; left: auto; top: auto; transform: none; margin: 24px auto; opacity: 1; pointer-events: auto; }
         .post[hidden] { display: flex; margin-top: 12px; }
         .post-nav, .post-count { display: none; }
       </style>
     </noscript>
-
-    <div class="hint" id="hint">SCROLL · 또는 큰 별을 눌러 이동</div>
 
     <main class="track">
       {toc.map(() => <section />)}
@@ -161,7 +159,6 @@ if (!fresh) console.warn('[rss] feed unreachable at build time, using the snapsh
       // cards and stars follow the morph value the scene publishes each frame
       const cards = Array.from(document.querySelectorAll<HTMLElement>('[data-card]'));
       const stars = Array.from(document.querySelectorAll<HTMLElement>('.bigstar'));
-      const hint = document.getElementById('hint')!;
       cards.forEach((c) => c.querySelector('h2')?.setAttribute('tabindex', '-1'));
       const apply = (m: number) => {
         cards.forEach((el, k) => {
@@ -174,7 +171,6 @@ if (!fresh) console.warn('[rss] feed unreachable at build time, using the snapsh
         });
         const active = stopIndex(m);
         stars.forEach((s, i) => s.classList.toggle('on', i === active));
-        hint.style.opacity = m > 0.15 ? '0' : '0.7';
       };
       apply(0);
 
