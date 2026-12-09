@@ -25,7 +25,7 @@ const slides: Record<'posts' | 'repos', Slide[]> = {
 };
 const carousel = {
   posts: { src: '/api/posts', label: '최신 글', prev: '이전 글', next: '다음 글' },
-  repos: { src: '/api/pinned', label: 'Pinned', prev: '이전 저장소', next: '다음 저장소' },
+  repos: { src: '/api/pinned', label: '', prev: '이전 저장소', next: '다음 저장소' },
 };
 
 ---
@@ -112,7 +112,7 @@ const carousel = {
             <button class="post-nav next" type="button" aria-label={carousel[t.carousel].next}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
             </button>
-            <p class="post-count"><b>1</b> / <span>{slides[t.carousel].length}</span> · {carousel[t.carousel].label}</p>
+            <p class="post-count"><b>1</b> / <span>{slides[t.carousel].length}</span>{carousel[t.carousel].label && ` · ${carousel[t.carousel].label}`}</p>
           </div>
         )}
         {t.oss && (
