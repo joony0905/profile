@@ -1,4 +1,5 @@
 import { useFrame, useThree } from '@react-three/fiber';
+import { stopIndex } from '../three/progress';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { mulberry32 } from '../three/shapes';
@@ -173,7 +174,7 @@ export default function BigStars({ stars, getMorph }: { stars: StarSpec[]; getMo
     const narrow = size.width <= 700;
     dust.m.uniforms.uPixelRatio.value = Math.min(gl.getPixelRatio(), 2);
     const t = (dust.m.uniforms.uTime.value += dt);
-    const active = Math.round(getMorph());
+    const active = stopIndex(getMorph());
     const centers = dust.m.uniforms.uCenters.value as THREE.Vector3[];
     for (let i = 0; i < n; i++) {
       const [px, py0] = stars[i].pos;

@@ -1,8 +1,8 @@
 // Scroll → chapter timeline. Pure functions so they are easy to tune.
 import { EQ_CAMERA } from './equations';
 
-import { CHAPTERS } from './progress';
-export { CHAPTERS, progressToMorph } from './progress';
+import { FORMATIONS } from './progress';
+export { progressToMorph } from './progress';
 
 type V3 = [number, number, number];
 
@@ -25,7 +25,7 @@ export const TARGET_KEYS: V3[] = [
 ];
 
 function lerpKeys(keys: V3[], m: number, out: V3): V3 {
-  const i = Math.min(Math.floor(m), CHAPTERS - 2);
+  const i = Math.min(Math.floor(m), FORMATIONS - 2);
   const f = Math.min(Math.max(m - i, 0), 1);
   const s = f * f * (3 - 2 * f);
   const a = keys[i];

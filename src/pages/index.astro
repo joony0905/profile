@@ -50,7 +50,9 @@ import { toc } from '../data/toc';
       <article class="card" data-card={i} aria-labelledby={`card-${t.id}`}>
         <span class="index">{String(i + 1).padStart(2, '0')} · {t.scene}</span>
         <h2 id={`card-${t.id}`}>{t.title}</h2>
+        {t.motto && <p class="motto">{t.motto}</p>}
         {t.lines.map((l) => <p>{l}</p>)}
+        {t.journey && <ol class="journey">{t.journey.map((j) => <li>{j}</li>)}</ol>}
         {t.chips && <ul class="chips">{t.chips.map((c) => <li>{c}</li>)}</ul>}
         {t.links.map((l) => (
           <a href={l.href} target="_blank" rel="noopener noreferrer">{l.label}<b aria-hidden="true">↗</b></a>
@@ -74,7 +76,7 @@ import { toc } from '../data/toc';
 
     <script>
       import Lenis from 'lenis';
-      import { progressToMorph, cardOpacity } from '../three/progress';
+      import { progressToMorph, cardOpacity, stopIndex, SECTIONS } from '../three/progress';
 
       const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       let lenis: Lenis | null = null;
@@ -136,8 +138,8 @@ import { toc } from '../data/toc';
           el.classList.toggle('live', live);
           el.inert = !live;
         });
-        finale.style.opacity = cardOpacity(m, 5).toFixed(3);
-        const active = Math.round(m);
+        finale.style.opacity = cardOpacity(m, SECTIONS - 1).toFixed(3);
+        const active = stopIndex(m);
         stars.forEach((s, i) => s.classList.toggle('on', i === active));
         hint.style.opacity = m > 0.15 ? '0' : '0.7';
       };

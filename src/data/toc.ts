@@ -9,6 +9,8 @@ export interface Entry {
   title: string;
   lines: string[];
   chips?: string[];
+  journey?: string[]; // a short timeline under the intro
+  motto?: string; // one line that reads the scene's math as a way of working
   links: Link[];
   pos: [number, number];
 }
@@ -23,47 +25,42 @@ export const toc: Entry[] = [
       '소프트웨어 엔지니어링과 AI로 금융과 기술을 잇는 풀스택 엔지니어입니다.',
       '경북대학교 소프트웨어공학 전공 · 경제통상학 복수전공',
     ],
-    links: [],
-    pos: [12, 18],
-  },
-  {
-    id: 'journey',
-    star: 'Journey',
-    scene: 'Price in Motion',
-    title: 'Journey',
-    lines: [
+    journey: [
       '2026 · Hugging Face LightEval 오픈소스 기여 (IFEval-Ko)',
       '2025 · BigData Artificial Intelligence (BDAI) 10기',
       '2025 · 소프트웨어공학과 학생회장',
       '2022–2024 · 대한민국 공군 운영·행정지원',
     ],
     links: [{ label: 'LightEval PR #1503', href: 'https://github.com/huggingface/lighteval/pull/1503' }],
-    pos: [30, 9],
+    pos: [14, 16],
   },
   {
     id: 'github',
     star: 'GitHub',
     scene: 'Riemann Hypothesis',
     title: 'GitHub',
+    motto: 'Engineering begins with the unknown.',
     lines: ['백엔드와 데이터, AI를 오가며 만듭니다.'],
     chips: ['Java', 'Python', 'SQL', 'Spring Boot', 'FastAPI', 'Redis', 'Hugging Face'],
     links: [{ label: 'github.com/joony0905', href: 'https://github.com/joony0905' }],
-    pos: [52, 14],
+    pos: [40, 10],
   },
   {
     id: 'projects',
     star: 'Projects',
     scene: 'Black–Scholes',
     title: 'Projects',
+    motto: 'Explore possibilities, not predictions.',
     lines: ['QAIMA · Quantitative Automated Investment Management Assistant', 'Java'],
     links: [{ label: 'QAIMA 저장소', href: 'https://github.com/joony0905/QAIMA' }],
-    pos: [74, 8],
+    pos: [66, 9],
   },
   {
     id: 'blog',
     star: 'Blog',
     scene: 'Hessian Matrix',
     title: 'Dear Fintech. Blog',
+    motto: 'Find structure within complexity.',
     lines: [
       'Exploring finance through engineering.',
       '최근 · 한국거래소는 불법 공매도를 어떻게 적발할까?',
