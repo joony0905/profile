@@ -64,7 +64,7 @@ export const toc: Entry[] = [
     star: 'Skills',
     title: 'Skills',
     motto: 'Engineering begins with the unknown.',
-    chips: ['Java', 'Python', 'SQL', 'Spring Boot', 'FastAPI', 'Redis', 'Hugging Face', 'Git'],
+    chips: ['Java', 'Python', 'SQL', 'Spring Boot', 'FastAPI', 'Redis', 'React', 'Tailwind CSS', 'Hugging Face', 'Git'],
     links: [],
     pos: [52, 14],
   },

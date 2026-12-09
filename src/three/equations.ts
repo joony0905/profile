@@ -9,7 +9,7 @@
 
 import type { Rng } from './shapes';
 import { zeta } from './math';
-import { siOpenjdk, siPython, siSpringboot, siFastapi, siRedis, siHuggingface } from 'simple-icons';
+import { siOpenjdk, siPython, siSpringboot, siFastapi, siRedis, siHuggingface, siReact, siTailwindcss } from 'simple-icons';
 
 type V3 = [number, number, number];
 /** `param` holds two graph coordinates per particle for live highlights (−9 = not on the graph). */
@@ -250,6 +250,8 @@ export const STACK = [
   { name: 'FastAPI', path: siFastapi.path },
   { name: 'Redis', path: siRedis.path },
   { name: 'Hugging Face', path: siHuggingface.path },
+  { name: 'React', path: siReact.path },
+  { name: 'Tailwind CSS', path: siTailwindcss.path },
 ];
 
 /** Projects a world point to normalised screen coords for an equation scene camera
@@ -273,8 +275,8 @@ function iconStops(n: number, avoid: V3): number[] {
   const cand: { t: number; q: [number, number] }[] = [];
   for (let t = 1; t <= 31.6; t += 0.1) {
     const q = toScreen(0, zetaAt(t));
-    if (Math.abs(q[0]) > 0.84 || q[1] > 0.5 || q[1] < -0.78) continue; // frame + star menu
-    if (q[0] < -0.18 && q[1] < -0.1) continue; // description card
+    if (Math.abs(q[0]) > 0.8 || q[1] > 0.4 || q[1] < -0.78) continue; // frame + star menu
+    if (Math.abs(q[0]) < 0.36 && q[1] < 0.3 && q[1] > -0.46) continue; // description card (centred)
     if (Math.abs(q[1] - fy) < 0.24 && Math.abs(q[0] - fx) < 0.48) continue; // formula
     cand.push({ t, q });
   }
