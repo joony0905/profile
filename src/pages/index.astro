@@ -4,11 +4,29 @@ import Scene from '../components/Scene.tsx';
 import { toc } from '../data/toc';
 import { fetchPosts } from '../data/rss';
 import { snapshot } from '../data/posts-snapshot';
+import { fetchPinned, pinnedSnapshot } from '../data/github';
 
-// latest blog posts, read from the RSS feed at build time (the page asks /api/posts for fresher ones)
-const fresh = await fetchPosts(6);
-const posts = fresh ?? snapshot;
-if (!fresh) console.warn('[rss] feed unreachable at build time, using the snapshot');
+// Blog posts and pinned repos are read at build time; the page then asks the
+// Pages Functions (/api/posts, /api/pinned) for fresher lists.
+const [freshPosts, freshRepos] = await Promise.all([fetchPosts(6), fetchPinned(import.meta.env.GITHUB_TOKEN ?? process.env.GITHUB_TOKEN)]);
+if (!freshPosts) console.warn('[rss] feed unreachable at build time, using the snapshot');
+if (!freshRepos) console.warn('[github] pinned repos unreachable at build time, using the snapshot');
+
+interface Slide { href: string; meta: string; color?: string; title: string; sub: string }
+const slides: Record<'posts' | 'repos', Slide[]> = {
+  posts: (freshPosts ?? snapshot).map((p) => ({ href: p.href, meta: p.date, title: p.title, sub: p.subtitle })),
+  repos: (freshRepos ?? pinnedSnapshot).map((r) => ({
+    href: r.href,
+    meta: [r.language, `★ ${r.stars}`, `⑂ ${r.forks}`].filter(Boolean).join('  ·  '),
+    color: r.color || undefined,
+    title: r.name,
+    sub: r.description,
+  })),
+};
+const carousel = {
+  posts: { src: '/api/posts', label: '최신 글', prev: '이전 글', next: '다음 글' },
+  repos: { src: '/api/pinned', label: 'Pinned', prev: '이전 저장소', next: '다음 저장소' },
+};
 
 ---
 <!doctype html>
@@ -53,7 +71,7 @@ if (!fresh) console.warn('[rss] feed unreachable at build time, using the snapsh
         {t.kicker && <span class="kicker">{t.kicker}</span>}
         <h2 id={`card-${t.id}`}>{t.title}</h2>
         {t.motto && <p class="motto">{t.motto}</p>}
-        {!t.posts && t.lines?.map((l) => <p>{l}</p>)}
+        {t.lines?.map((l) => <p>{l}</p>)}
         {t.timeline && (
           <ol class="timeline">
             {t.timeline.map(({ when, what, detail }) => (
@@ -77,24 +95,24 @@ if (!fresh) console.warn('[rss] feed unreachable at build time, using the snapsh
           </ol>
         )}
         {t.chips && <ul class="chips">{t.chips.map((c) => <li>{c}</li>)}</ul>}
-        {t.posts && (
-          <div class="posts" data-posts>
-            <button class="post-nav prev" type="button" aria-label="이전 글">
+        {t.carousel && (
+          <div class={`posts${slides[t.carousel].length < 2 ? ' single' : ''}`} data-carousel={t.carousel} data-src={carousel[t.carousel].src}>
+            <button class="post-nav prev" type="button" aria-label={carousel[t.carousel].prev}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
             </button>
             <div class="post-view" aria-live="polite">
-              {posts.map((p, k) => (
+              {slides[t.carousel].map((p, k) => (
                 <a class="post" href={p.href} target="_blank" rel="noopener noreferrer" hidden={k !== 0}>
-                  <time>{p.date}</time>
+                  <time>{p.color && <i style={`background:${p.color}`} />}{p.meta}</time>
                   <strong>{p.title}</strong>
-                  {p.subtitle && <span class="sub">{p.subtitle}</span>}
+                  {p.sub && <span class="sub">{p.sub}</span>}
                 </a>
               ))}
             </div>
-            <button class="post-nav next" type="button" aria-label="다음 글">
+            <button class="post-nav next" type="button" aria-label={carousel[t.carousel].next}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
             </button>
-            <p class="post-count"><b>1</b> / <span>{posts.length}</span> · 최신 글</p>
+            <p class="post-count"><b>1</b> / <span>{slides[t.carousel].length}</span> · {carousel[t.carousel].label}</p>
           </div>
         )}
         {t.oss && (
@@ -214,9 +232,23 @@ if (!fresh) console.warn('[rss] feed unreachable at build time, using the snapsh
       window.addEventListener('scene-failed', goStatic);
       setTimeout(() => { if (mode === 'waiting') goStatic(); }, 9000);
 
-      // blog carousel: arrows (and ← → while the card is up) step through the latest posts
-      const box = document.querySelector<HTMLElement>('[data-posts]');
-      if (box) {
+      // carousels (blog posts, pinned repos): arrows, and ← → while their card is up
+      type Slide = { href: string; meta: string; color?: string; title: string; sub: string };
+      type Post = { title: string; subtitle: string; href: string; date: string };
+      type Repo = { name: string; href: string; description: string; language: string; color: string; stars: number; forks: number };
+      const toSlides: Record<string, (data: any) => Slide[] | undefined> = {
+        posts: (d: { posts?: Post[] }) =>
+          d.posts?.filter((p) => /^https:\/\/dearfintech\.dev\//.test(p.href)).map((p) => ({ href: p.href, meta: p.date, title: p.title, sub: p.subtitle })),
+        repos: (d: { repos?: Repo[] }) =>
+          d.repos?.filter((r) => /^https:\/\/github\.com\//.test(r.href)).map((r) => ({
+            href: r.href,
+            meta: [r.language, `★ ${r.stars}`, `⑂ ${r.forks}`].filter(Boolean).join('  ·  '),
+            color: /^#[0-9a-f]{3,8}$/i.test(r.color) ? r.color : undefined,
+            title: r.name,
+            sub: r.description,
+          })),
+      };
+      document.querySelectorAll<HTMLElement>('[data-carousel]').forEach((box) => {
         const view = box.querySelector<HTMLElement>('.post-view')!;
         const count = box.querySelector<HTMLElement>('.post-count b')!;
         const total = box.querySelector<HTMLElement>('.post-count span')!;
@@ -227,6 +259,7 @@ if (!fresh) console.warn('[rss] feed unreachable at build time, using the snapsh
           items.forEach((a, k) => (a.hidden = k !== at));
           count.textContent = String(at + 1);
           total.textContent = String(items.length);
+          box.classList.toggle('single', items.length < 2);
         };
         box.querySelector('.prev')!.addEventListener('click', () => show(at - 1));
         box.querySelector('.next')!.addEventListener('click', () => show(at + 1));
@@ -235,11 +268,11 @@ if (!fresh) console.warn('[rss] feed unreachable at build time, using the snapsh
           if (e.key === 'ArrowLeft') show(at - 1);
           else if (e.key === 'ArrowRight') show(at + 1);
         });
-        // fresher posts from the edge (Cloudflare Pages Function); the baked-in list stays if this fails
-        fetch('/api/posts', { headers: { accept: 'application/json' } })
+        // fresher list from the edge (Cloudflare Pages Function); the baked-in one stays if this fails
+        fetch(box.dataset.src!, { headers: { accept: 'application/json' } })
           .then((r) => (r.ok ? r.json() : null))
-          .then((data: { posts?: { title: string; subtitle: string; href: string; date: string }[] } | null) => {
-            const list = data?.posts?.filter((p) => /^https:\/\/dearfintech\.dev\//.test(p.href));
+          .then((data) => {
+            const list = data ? toSlides[box.dataset.carousel!]?.(data) : undefined;
             if (!list?.length) return;
             view.replaceChildren(
               ...list.map((p) => {
@@ -248,23 +281,29 @@ if (!fresh) console.warn('[rss] feed unreachable at build time, using the snapsh
                 a.href = p.href;
                 a.target = '_blank';
                 a.rel = 'noopener noreferrer';
-                const add = (tag: string, cls: string, text: string) => {
-                  if (!text) return;
-                  const el = document.createElement(tag);
-                  if (cls) el.className = cls;
-                  el.textContent = text;
-                  a.append(el);
-                };
-                add('time', '', p.date);
-                add('strong', '', p.title);
-                add('span', 'sub', p.subtitle);
+                const time = document.createElement('time');
+                if (p.color) {
+                  const dot = document.createElement('i');
+                  dot.style.background = p.color;
+                  time.append(dot);
+                }
+                time.append(p.meta);
+                const strong = document.createElement('strong');
+                strong.textContent = p.title;
+                a.append(time, strong);
+                if (p.sub) {
+                  const sub = document.createElement('span');
+                  sub.className = 'sub';
+                  sub.textContent = p.sub;
+                  a.append(sub);
+                }
                 return a;
               }),
             );
             show(0);
           })
           .catch(() => {});
-      }
+      });
     </script>
   </body>
 </html>

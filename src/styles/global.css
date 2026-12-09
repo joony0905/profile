@@ -165,6 +165,8 @@ html.static .stage {
 .post-nav.next { right: -64px; }
 .post-count { margin: 10px 0 0 !important; font-family: var(--font-mono); font-size: 10px !important; letter-spacing: 0.2em; color: var(--muted) !important; }
 .post-count b { font-weight: 400; color: var(--star); }
+.post time i { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; vertical-align: 0; }
+.posts.single .post-nav { display: none; }
 
 /* contact: the closing title lives inside the card */
 .card-contact { text-align: center; }
