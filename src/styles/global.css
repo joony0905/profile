@@ -125,3 +125,17 @@ html.dragging, html.dragging body { cursor: grabbing; user-select: none; }
 @media (prefers-reduced-motion: reduce) {
   .loader { transition: none; }
 }
+
+/* static mode: no WebGL, so the big stars are drawn in CSS and the backdrop gets a quiet star field */
+html.static .bigstar::before {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
+  border-radius: 50%; background: var(--star); box-shadow: 0 0 10px 3px rgba(110, 168, 255, 0.6), 0 0 28px 8px rgba(110, 168, 255, 0.18);
+}
+html.static .bigstar.on::before { box-shadow: 0 0 14px 5px rgba(110, 168, 255, 0.8), 0 0 40px 12px rgba(110, 168, 255, 0.25); }
+html.static .stage {
+  background:
+    radial-gradient(1px 1px at 12% 22%, #fff9, transparent), radial-gradient(1px 1px at 68% 14%, #fff8, transparent),
+    radial-gradient(1px 1px at 33% 71%, #fff7, transparent), radial-gradient(1.5px 1.5px at 82% 58%, #fffa, transparent),
+    radial-gradient(1px 1px at 47% 39%, #fff6, transparent), radial-gradient(1px 1px at 91% 86%, #fff7, transparent),
+    radial-gradient(1px 1px at 7% 63%, #fff6, transparent), radial-gradient(1.5px 1.5px at 56% 88%, #fff8, transparent);
+}

@@ -26,7 +26,12 @@ Yejun의 3D 자기소개 사이트 (Dear Fintech). 현재는 **모션그래픽 �
 npm install
 npm run dev      # http://localhost:4321
 npm run build    # dist/
+npm test         # 수치 계산(제타, 정규분포, 블랙-숄즈), 스크롤 타임라인, 성능 단계 테스트
 ```
+
+- `?quality=high|mid|low` 를 주소에 붙이면 품질 단계를 고정하고 자동 하향을 끕니다(캡처·테스트용).
+- 품질은 GPU 이름(WebGL renderer)·화면 폭·코어·메모리로 먼저 정하고, 실제 프레임이 느리면 해상도 → 후처리 → 입자 수 순서로 낮춥니다.
+- WebGL을 쓸 수 없거나 3D가 실패하면 정적 모드로 바뀌어 스크롤로 카드가 그대로 보이고, JS가 꺼져 있으면 카드가 목록으로 보입니다.
 
 ## 배포 (Cloudflare Pages)
 

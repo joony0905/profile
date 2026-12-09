@@ -1,6 +1,6 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { EffectComposer, Bloom, Vignette, Noise } from '@react-three/postprocessing';
-import { useEffect, useMemo, useRef } from 'react';
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import {
   mulberry32,
@@ -20,14 +20,58 @@ import {
 } from '../three/shaders';
 import { cameraAt, targetAt, progressToMorph } from '../three/timeline';
 import BigStars, { type StarSpec } from './BigStars';
+import { classifyRenderer, detectTier, FrameBudget, type GpuClass, type Tier } from '../three/perf';
 
-type Tier = 'high' | 'mid' | 'low';
+/** Probes WebGL once: is it there at all, and which GPU sits behind it. */
+function probeGpu(): { ok: boolean; gpu: GpuClass } {
+  try {
+    const cv = document.createElement('canvas');
+    const gl = (cv.getContext('webgl2') ?? cv.getContext('webgl')) as WebGLRenderingContext | null;
+    if (!gl) return { ok: false, gpu: 'unknown' };
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return { ok: true, gpu: classifyRenderer(String(name ?? '')) };
+  } catch {
+    return { ok: false, gpu: 'unknown' };
+  }
+}
 
-function detectTier(): Tier {
-  const w = window.innerWidth;
-  const cores = navigator.hardwareConcurrency ?? 4;
-  if (w < 768 || cores <= 4) return w < 768 ? 'low' : 'mid';
-  return 'high';
+const sceneFailed = () => window.dispatchEvent(new Event('scene-failed'));
+
+/** If anything in the 3D tree throws, drop the canvas and let the page fall back to its static mode. */
+class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: unknown) {
+    console.warn('[scene] 3D disabled:', error);
+    sceneFailed();
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+function NoWebGL() {
+  useEffect(() => { sceneFailed(); }, []);
+  return null;
+}
+
+/** Steps quality down while real frame times stay over budget: pixel ratio, then effects, then particle counts. */
+function PerfGuard({ onEffectsOff, onLowTier }: { onEffectsOff: () => void; onLowTier: () => void }) {
+  const setDpr = useThree((s) => s.setDpr);
+  const budget = useMemo(() => new FrameBudget(), []);
+  useFrame((_, dt) => {
+    const step = budget.push(dt);
+    if (!step) return;
+    console.info('[scene] slow frames, lowering quality:', step);
+    if (step === 'dpr') setDpr(1);
+    else if (step === 'effects') onEffectsOff();
+    else onLowTier();
+  });
+  return null;
 }
 
 const COUNTS: Record<Tier, number> = { high: 60000, mid: 30000, low: 14000 };
@@ -193,6 +237,7 @@ function Particles({ tier }: { tier: Tier }) {
   );
 
   useFrame((_, dt) => {
+    pMat.uniforms.uPixelRatio.value = Math.min(gl.getPixelRatio(), 2);
     shared.uTime.value = scroll.time;
     shared.uMorph.value = scroll.morph;
     const velocity = scroll.morph - scroll.prevMorph;
@@ -251,6 +296,7 @@ function Stars({ count }: { count: number }) {
   );
   useFrame((_, dt) => {
     mat.uniforms.uTime.value += dt;
+    mat.uniforms.uPixelRatio.value = Math.min(gl.getPixelRatio(), 2);
     if (ref.current) ref.current.rotation.y = scroll.morph * 0.35;
   });
   return <points ref={ref} geometry={geo} material={mat} />;
@@ -296,6 +342,7 @@ function InkLayer({ tier }: { tier: Tier }) {
   useFrame(() => {
     mat.uniforms.uMorph.value = scroll.morph;
     mat.uniforms.uTime.value = scroll.time;
+    mat.uniforms.uPixelRatio.value = Math.min(gl.getPixelRatio(), 2);
   });
   return <points geometry={geo} material={mat} frustumCulled={false} />;
 }
@@ -409,7 +456,22 @@ function CameraRig() {
 }
 
 export default function Scene({ stars = [] }: { stars?: StarSpec[] }) {
-  const tier = useMemo<Tier>(() => (typeof window === 'undefined' ? 'mid' : detectTier()), []);
+  const probe = useMemo(() => probeGpu(), []);
+  // ?quality=high|mid|low pins the tier (and turns off auto-degrade) for testing and captures
+  const pinned = useMemo(() => {
+    const q = new URLSearchParams(location.search).get('quality');
+    return q === 'high' || q === 'mid' || q === 'low' ? (q as Tier) : null;
+  }, []);
+  const [tier, setTier] = useState<Tier>(() =>
+    pinned ??
+    detectTier({
+      width: window.innerWidth,
+      cores: navigator.hardwareConcurrency,
+      memoryGB: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
+      gpu: probe.gpu,
+    }),
+  );
+  const [effects, setEffects] = useState(true);
 
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
@@ -456,28 +518,37 @@ export default function Scene({ stars = [] }: { stars?: StarSpec[] }) {
     };
   }, []);
 
+  if (!probe.ok) return <NoWebGL />;
+
   return (
-    <Canvas
-      dpr={[1, tier === 'high' ? 1.75 : 1.25]}
-      camera={{ fov: 50, near: 0.1, far: 200, position: [0, 4.6, 4.4] }}
-      gl={{ antialias: false, powerPreference: 'high-performance', alpha: true }}
-      onCreated={() => window.dispatchEvent(new Event('scene-ready'))}
-    >
-      <CameraRig />
-      <Stars count={tier === 'low' ? 1500 : 3500} />
-      <Nebula />
-      <BigStars stars={stars} getMorph={() => scroll.morph} />
-      <Particles tier={tier} />
-      <InkLayer tier={tier} />
-      {tier !== 'low' ? (
-        <EffectComposer multisampling={0}>
-          <Bloom mipmapBlur intensity={0.85} luminanceThreshold={0.05} luminanceSmoothing={0.4} radius={0.7} />
-          <Noise opacity={0.035} />
-          <Vignette offset={0.25} darkness={0.75} />
-        </EffectComposer>
-      ) : (
-        <></>
-      )}
-    </Canvas>
+    <SceneBoundary>
+      <Canvas
+        dpr={[1, tier === 'high' ? 1.75 : 1.25]}
+        camera={{ fov: 50, near: 0.1, far: 200, position: [0, 4.6, 4.4] }}
+        gl={{ antialias: false, powerPreference: 'high-performance', alpha: true }}
+        fallback={<NoWebGL />}
+        onCreated={({ gl }) => {
+          gl.domElement.addEventListener('webglcontextlost', sceneFailed);
+          window.dispatchEvent(new Event('scene-ready'));
+        }}
+      >
+        {pinned ? null : <PerfGuard onEffectsOff={() => setEffects(false)} onLowTier={() => setTier('low')} />}
+        <CameraRig />
+        <Stars count={tier === 'low' ? 1500 : 3500} />
+        <Nebula />
+        <BigStars stars={stars} getMorph={() => scroll.morph} />
+        <Particles tier={tier} />
+        <InkLayer tier={tier} />
+        {tier !== 'low' && effects ? (
+          <EffectComposer multisampling={0}>
+            <Bloom mipmapBlur intensity={0.85} luminanceThreshold={0.05} luminanceSmoothing={0.4} radius={0.7} />
+            <Noise opacity={0.035} />
+            <Vignette offset={0.25} darkness={0.75} />
+          </EffectComposer>
+        ) : (
+          <></>
+        )}
+      </Canvas>
+    </SceneBoundary>
   );
 }

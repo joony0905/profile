@@ -298,7 +298,7 @@ function riemannInk(ink: Ink, from: number, count: number, rng: Rng) {
     ctx.font = `italic 96px ${FONT}`;
     ctx.fillText('ζ(s) = Σ 1/nˢ = Π (1 − p⁻ˢ)⁻¹', 800, 95);
     ctx.font = `italic 66px ${FONT}`;
-    ctx.fillText('ζ(ρ) = 0   ⇒   Re(ρ) = ½', 800, 222);
+    ctx.fillText('ζ(ρ) = 0,  0 < Re ρ < 1   ⇒   Re ρ = ½', 800, 222);
   }, nText, rng);
   // set back behind the spiral; scaled up so it reads at the same size
   const back = behind(0, [-0.5, -0.9, 0]);
@@ -432,30 +432,115 @@ export function blackScholesGraph(count: number, rng: Rng): Formation {
   return { pos, order, param };
 }
 
+// A tiny math typesetter for the canvas: just enough layout (sub/superscripts,
+// stacked fractions, sums with limits, hats, roots) to set the formulas the way
+// they read in LaTeX instead of as flat text.
+type MathItem =
+  | string
+  | { sub: string }
+  | { sup: string }
+  | { subsup: [string, string] }
+  | { frac: [string, string] }
+  | { sum: [string, string] }
+  | { hat: string }
+  | { sqrt: string }
+  | { big: string };
+
+function mathLine(ctx: CanvasRenderingContext2D, items: MathItem[], cx: number, y: number, size: number) {
+  const font = (k: number) => `italic ${Math.round(size * k)}px ${FONT}`;
+  const w = (t: string, k: number) => {
+    ctx.font = font(k);
+    return ctx.measureText(t).width;
+  };
+  const SM = 0.62;
+  const width = (it: MathItem): number => {
+    if (typeof it === 'string') return w(it, 1);
+    if ('sub' in it) return w(it.sub, SM) + size * 0.04;
+    if ('sup' in it) return w(it.sup, SM) + size * 0.04;
+    if ('subsup' in it) return Math.max(w(it.subsup[0], SM), w(it.subsup[1], SM)) + size * 0.06;
+    if ('frac' in it) return Math.max(w(it.frac[0], 0.72), w(it.frac[1], 0.72)) + size * 0.3;
+    if ('sum' in it) return Math.max(w('Σ', 1.45), w(it.sum[0], 0.5), w(it.sum[1], 0.5)) + size * 0.2;
+    if ('hat' in it) return w(it.hat, 1);
+    if ('sqrt' in it) return w(it.sqrt, 1) + size * 0.62;
+    return w(it.big, 1.32);
+  };
+  let x = cx - items.reduce((acc, it) => acc + width(it), 0) / 2;
+  ctx.textAlign = 'left';
+  ctx.lineWidth = Math.max(2, size * 0.05);
+  const text = (t: string, k: number, tx: number, ty: number) => {
+    ctx.font = font(k);
+    ctx.fillText(t, tx, ty);
+  };
+  const line = (x0: number, y0: number, x1: number, y1: number, ...rest: number[]) => {
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    for (let i = 0; i < rest.length; i += 2) ctx.lineTo(rest[i], rest[i + 1]);
+    ctx.stroke();
+  };
+  for (const it of items) {
+    const iw = width(it);
+    if (typeof it === 'string') text(it, 1, x, y);
+    else if ('sub' in it) text(it.sub, SM, x, y + size * 0.3);
+    else if ('sup' in it) text(it.sup, SM, x + size * 0.04, y - size * 0.36);
+    else if ('subsup' in it) {
+      text(it.subsup[0], SM, x, y + size * 0.3);
+      text(it.subsup[1], SM, x + size * 0.04, y - size * 0.4);
+    } else if ('frac' in it) {
+      const [n, d] = it.frac;
+      const inner = iw - size * 0.3;
+      text(n, 0.72, x + size * 0.15 + (inner - w(n, 0.72)) / 2, y - size * 0.4);
+      text(d, 0.72, x + size * 0.15 + (inner - w(d, 0.72)) / 2, y + size * 0.42);
+      line(x + size * 0.1, y, x + iw - size * 0.1, y);
+    } else if ('sum' in it) {
+      const [lo, hi] = it.sum;
+      const mid = x + iw / 2;
+      text('Σ', 1.45, mid - w('Σ', 1.45) / 2, y);
+      text(hi, 0.5, mid - w(hi, 0.5) / 2, y - size * 0.92);
+      text(lo, 0.5, mid - w(lo, 0.5) / 2, y + size * 0.92);
+    } else if ('hat' in it) {
+      text(it.hat, 1, x, y);
+      const hx = x + iw * 0.55;
+      line(hx - size * 0.17, y - size * 0.5, hx, y - size * 0.64, hx + size * 0.17, y - size * 0.5);
+    } else if ('sqrt' in it) {
+      const tx = x + size * 0.42;
+      text(it.sqrt, 1, tx, y);
+      const top = y - size * 0.5;
+      line(x + size * 0.04, y + size * 0.02, x + size * 0.14, y - size * 0.06, x + size * 0.26, y + size * 0.4, x + size * 0.38, top, tx + w(it.sqrt, 1) + size * 0.06, top);
+    } else text(it.big, 1.32, x, y + size * 0.02);
+    x += iw;
+  }
+}
+
+/** Monte Carlo pricing, step by step, matching the path bundle in front of it. */
 function blackScholesInk(ink: Ink, from: number, count: number, rng: Rng) {
-  const text = sampleCanvas(1600, 520, (ctx) => {
-    ctx.textAlign = 'center';
-    const rows: [string, number][] = [
-      ['dS = μS dt + σS dW', 50],
-      ['dV = (∂V/∂t + ½σ²S² ∂²V/∂S²) dt + (∂V/∂S) dS', 50],
-      ['Π = V − ΔS,   Δ = ∂V/∂S   ⇒   dΠ = rΠ dt', 50],
-      ['∂V/∂t + ½σ²S² ∂²V/∂S² + rS ∂V/∂S − rV = 0', 66],
-      ['C = S·N(d₁) − K e⁻ʳᵀ N(d₂)', 54],
-    ];
-    let y = 52;
-    for (const [s, size] of rows) {
-      ctx.font = `italic ${size}px ${FONT}`;
+  const text = sampleCanvas(1600, 560, (ctx) => {
+    const label = (s: string, y: number) => {
+      ctx.textAlign = 'center';
+      ctx.font = `600 40px "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "WenQuanYi Zen Hei", sans-serif`;
       ctx.fillText(s, 800, y);
-      y += size * 1.75;
-    }
+    };
+    label('01 — 확률적 움직임', 30);
+    mathLine(ctx, ['dS', { sub: 't' }, ' = μS', { sub: 't' }, ' dt + σS', { sub: 't' }, ' dW', { sub: 't' }], 800, 100, 60);
+    label('02 — 가능한 미래의 생성', 196);
+    mathLine(ctx, [
+      'S', { sub: 'T' }, ' = S', { sub: '0' }, ' exp', { big: '[' }, { big: '(' }, 'μ − ', { frac: ['σ²', '2'] },
+      { big: ')' }, 'T + σ', { sqrt: 'T' }, ' Z', { big: ']' },
+    ], 800, 280, 60);
+    label('03 — 반복적인 탐색을 통한 추정', 390);
+    mathLine(ctx, [
+      { hat: 'E' }, '[f(S', { sub: 'T' }, ')] = ', { frac: ['1', 'N'] }, { sum: ['i=1', 'N'] },
+      ' f(S', { subsup: ['T', '(i)'] }, ')',
+    ], 800, 490, 60);
   }, count, rng);
-  // set back behind the price surface; scaled up so it reads at the same size
-  const back = behind(1, [0, 2.3, 0]);
+  // set back behind the path bundle; scaled up so it reads at the same size
+  const back = behind(1, [0, 2.6, 0]);
   placeSample(text, 12.6, back, toEye(1, back), ink, from, 3, writing(0, 0.4));
 }
 
 // ---------------------------------------------------- 05 · HESSIAN ----
 
+/** The (x₁, x₂) slice of f. At x₀ = 0 its Hessian is diag(0.26, −0.26): a saddle, as the ink says. */
 const hessF = (x: number, y: number) => 0.13 * (x * x - y * y) + 0.06 * Math.sin(x * 0.9) * Math.cos(y * 0.8);
 function hessPlace(x: number, y: number, lift = 0): V3 {
   let p: V3 = [x, hessF(x, y) + lift, y];
@@ -501,10 +586,14 @@ export function hessianGraph(count: number, rng: Rng): Formation {
 
 function hessianInk(ink: Ink, from: number, count: number, rng: Rng) {
   // the full 4×4 Hessian, every entry written out
-  const text = sampleCanvas(1700, 600, (ctx) => {
+  // The graph is the (x₁, x₂) slice of f through x₀; the last line says so,
+  // and names what that slice shows: one positive and one negative eigenvalue.
+  const text = sampleCanvas(1700, 720, (ctx) => {
     ctx.textAlign = 'center';
     ctx.font = `italic 50px ${FONT}`;
     ctx.fillText('hᵢⱼ = ∂²f / ∂xⱼ∂xᵢ (x₀)', 850, 40);
+    ctx.font = `italic 46px ${FONT}`;
+    ctx.fillText('slice f(x₁, x₂, 0, 0):   λ₁ > 0 > λ₂   ⇒   saddle at x₀', 850, 672);
     ctx.font = `italic 64px ${FONT}`;
     ctx.fillText('H f(x₀) =', 200, 345);
     const subs = ['₁', '₂', '₃', '₄'];
@@ -526,7 +615,7 @@ function hessianInk(ink: Ink, from: number, count: number, rng: Rng) {
     ctx.stroke();
   }, count, rng);
   // set back behind the saddle; scaled up so it reads at the same size
-  const back = behind(2, [0, 2.1, 0]);
+  const back = behind(2, [0, 1.8, 0]);
   placeSample(text, 12.8, back, toEye(2, back), ink, from, 4, writing(0, 0.4));
 }
 

@@ -58,6 +58,14 @@ import { toc } from '../data/toc';
       </article>
     ))}
 
+    <noscript>
+      <style>
+        .loader, .stage, .hint, .track, .constellation { display: none; }
+        .finale { position: static; opacity: 1; padding: 12vh 20px 4vh; }
+        .card { position: relative; left: auto; bottom: auto; margin: 0 auto 24px; opacity: 1; pointer-events: auto; }
+      </style>
+    </noscript>
+
     <div class="hint" id="hint">SCROLL · 또는 큰 별을 눌러 이동</div>
 
     <main class="track">
@@ -66,6 +74,7 @@ import { toc } from '../data/toc';
 
     <script>
       import Lenis from 'lenis';
+      import { progressToMorph, cardOpacity } from '../three/progress';
 
       const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       let lenis: Lenis | null = null;
@@ -118,21 +127,45 @@ import { toc } from '../data/toc';
       const finale = document.querySelector<HTMLElement>('.finale')!;
       const hint = document.getElementById('hint')!;
       cards.forEach((c) => c.querySelector('h2')?.setAttribute('tabindex', '-1'));
-      window.addEventListener('morph', (e) => {
-        const m = (e as CustomEvent<number>).detail;
+      const apply = (m: number) => {
         cards.forEach((el, k) => {
-          const o = Math.max(0, 1 - Math.abs(m - k) * 3.2);
+          const o = cardOpacity(m, k);
           el.style.opacity = o.toFixed(3);
           el.style.transform = `translateY(${((m - k) * 30).toFixed(1)}px)`;
           const live = o > 0.5;
           el.classList.toggle('live', live);
           el.inert = !live;
         });
-        finale.style.opacity = Math.max(0, 1 - Math.abs(m - 5) * 3.2).toFixed(3);
+        finale.style.opacity = cardOpacity(m, 5).toFixed(3);
         const active = Math.round(m);
         stars.forEach((s, i) => s.classList.toggle('on', i === active));
         hint.style.opacity = m > 0.15 ? '0' : '0.7';
+      };
+      apply(0);
+
+      // normally the 3D scene publishes its (damped) morph every frame
+      let mode: 'waiting' | 'scene' | 'static' = 'waiting';
+      window.addEventListener('morph', (e) => {
+        if (mode === 'static') return;
+        mode = 'scene';
+        apply((e as CustomEvent<number>).detail);
       });
+      // without WebGL (unsupported, crashed, or the bundle never ran) the page
+      // drives the cards from the scroll position itself, so the content stays reachable
+      const goStatic = () => {
+        if (mode === 'static') return;
+        mode = 'static';
+        document.documentElement.classList.add('static');
+        const onScroll = () => {
+          const max = document.documentElement.scrollHeight - innerHeight;
+          apply(progressToMorph(max > 0 ? scrollY / max : 0));
+        };
+        addEventListener('scroll', onScroll, { passive: true });
+        onScroll();
+        finish();
+      };
+      window.addEventListener('scene-failed', goStatic);
+      setTimeout(() => { if (mode === 'waiting') goStatic(); }, 9000);
     </script>
   </body>
 </html>

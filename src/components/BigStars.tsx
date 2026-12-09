@@ -171,6 +171,7 @@ export default function BigStars({ stars, getMorph }: { stars: StarSpec[]; getMo
     const halfH = DEPTH * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
     const halfW = halfH * (size.width / size.height);
     const narrow = size.width <= 700;
+    dust.m.uniforms.uPixelRatio.value = Math.min(gl.getPixelRatio(), 2);
     const t = (dust.m.uniforms.uTime.value += dt);
     const active = Math.round(getMorph());
     const centers = dust.m.uniforms.uCenters.value as THREE.Vector3[];
