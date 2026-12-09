@@ -43,9 +43,9 @@ export const toc: Entry[] = [
   {
     id: 'github',
     star: 'GitHub',
-    scene: 'Data Nodes',
+    scene: 'Riemann Hypothesis',
     title: 'GitHub',
-    lines: ['코드는 노드처럼 연결됩니다. 백엔드와 데이터, AI를 오가며 만듭니다.'],
+    lines: ['백엔드와 데이터, AI를 오가며 만듭니다.'],
     chips: ['Java', 'Python', 'SQL', 'Spring Boot', 'FastAPI', 'Redis', 'Hugging Face'],
     links: [{ label: 'github.com/joony0905', href: 'https://github.com/joony0905' }],
     pos: [52, 14],
@@ -53,7 +53,7 @@ export const toc: Entry[] = [
   {
     id: 'projects',
     star: 'Projects',
-    scene: 'Nonlinear Systems',
+    scene: 'Black–Scholes',
     title: 'Projects',
     lines: ['QAIMA · Quantitative Automated Investment Management Assistant', 'Java'],
     links: [{ label: 'QAIMA 저장소', href: 'https://github.com/joony0905/QAIMA' }],
@@ -62,7 +62,7 @@ export const toc: Entry[] = [
   {
     id: 'blog',
     star: 'Blog',
-    scene: 'Knowledge Graph',
+    scene: 'Hessian Matrix',
     title: 'Dear Fintech. Blog',
     lines: [
       'Exploring finance through engineering.',

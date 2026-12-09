@@ -3,9 +3,6 @@ import '../styles/global.css';
 import Scene from '../components/Scene.tsx';
 import { toc } from '../data/toc';
 
-const path = toc.map((t) => `${t.pos[0]},${t.pos[1]}`).join(' ');
-// phones: the constellation folds into the top band, above the cards
-const pathNarrow = toc.map((t) => `${t.pos[0]},${(t.pos[1] * 0.32 + 4).toFixed(2)}`).join(' ');
 ---
 <!doctype html>
 <html lang="ko">
@@ -26,15 +23,11 @@ const pathNarrow = toc.map((t) => `${t.pos[0]},${(t.pos[1] * 0.32 + 4).toFixed(2
     </div>
 
     <div class="stage" aria-hidden="true">
-      <Scene client:only="react" />
+      <Scene client:only="react" stars={toc.map((t) => ({ pos: t.pos }))} />
     </div>
 
     <!-- big stars: the table of contents, drawn as a constellation -->
     <nav class="constellation" aria-label="목차">
-      <svg class="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        <polyline class="wide" points={path} />
-        <polyline class="narrow" points={pathNarrow} />
-      </svg>
       {toc.map((t, i) => (
         <button
           class="bigstar"
@@ -43,7 +36,6 @@ const pathNarrow = toc.map((t) => `${t.pos[0]},${(t.pos[1] * 0.32 + 4).toFixed(2
           style={`--x:${t.pos[0]};--y:${t.pos[1]};--d:${(i * 0.7).toFixed(1)}s`}
           aria-label={`${t.star} 로 이동`}
         >
-          <i aria-hidden="true"></i>
           <span>{t.star}</span>
         </button>
       ))}
@@ -100,6 +92,11 @@ const pathNarrow = toc.map((t) => `${t.pos[0]},${(t.pos[1] * 0.32 + 4).toFixed(2
       const scenes = document.querySelectorAll('.track section').length;
       const yFor = (k: number) => ((document.documentElement.scrollHeight - innerHeight) * k) / (scenes - 1);
       document.querySelectorAll<HTMLButtonElement>('.bigstar').forEach((b) => {
+        const hover = (i: number) => window.dispatchEvent(new CustomEvent('star-hover', { detail: i }));
+        b.addEventListener('pointerenter', () => hover(Number(b.dataset.go)));
+        b.addEventListener('pointerleave', () => hover(-1));
+        b.addEventListener('focus', () => hover(Number(b.dataset.go)));
+        b.addEventListener('blur', () => hover(-1));
         b.addEventListener('click', () => {
           const k = Number(b.dataset.go);
           if (lenis) {

@@ -13,7 +13,7 @@ attribute vec3 aP3;
 attribute vec3 aP4;
 attribute vec3 aP5;
 attribute vec4 aRand;
-attribute float aOrder;
+attribute vec3 aOrder; // writing order for scenes 03, 04, 05
 
 vec3 rotY(vec3 p, float a) {
   float c = cos(a), s = sin(a);
@@ -40,9 +40,10 @@ vec3 formationAt(float mRaw, float t) {
   vec3 p0 = rotY(position, tm * 0.07);
   float r1 = length(aP1.xz);
   vec3 p1 = rotY(aP1, tm * 1.15 / (r1 * 0.55 + 0.35));
-  vec3 p2 = rotY(aP2, tm * 0.05);
-  vec3 p3 = rotY(aP3, tm * 0.04);
-  vec3 p4 = rotY(aP4, tm * 0.035);
+  // equation scenes hold still so the formulas stay readable
+  vec3 p2 = aP2;
+  vec3 p3 = aP3;
+  vec3 p4 = aP4;
   float r5 = length(aP5.xz);
   vec3 p5 = rotY(aP5, tm * (0.05 + 0.12 / (r5 + 0.6)));
 
@@ -59,8 +60,9 @@ vec3 formationAt(float mRaw, float t) {
   p += burst * s * s;
   p = rotY(p, s * (0.6 + aRand.w));
 
-  // idle breathing
-  p += 0.025 * sin(tm * 0.9 + aRand.xyz * 31.0);
+  // idle breathing (quieter while a formula is on screen)
+  float still = clamp(1.0 - abs(m - 3.0) / 1.2, 0.0, 1.0);
+  p += 0.025 * (1.0 - 0.75 * still) * sin(tm * 0.9 + aRand.xyz * 31.0);
   return p;
 }
 `;
@@ -75,6 +77,12 @@ varying float vSpark;
 varying vec3 vIri;
 varying float vIriMix;
 
+float drawnFor(float k, float ord) {
+  float w = clamp(1.0 - abs(uMorph - k), 0.0, 1.0);
+  float reveal = clamp((uMorph - (k - 0.8)) / 0.8, 0.0, 1.0);
+  return mix(1.0, mix(0.04, 1.0, smoothstep(ord, ord + 0.02, reveal)), w);
+}
+
 // cosine palette: cyan → periwinkle → lavender → pale rose, a thin-film shimmer
 vec3 iridescent(float t) {
   return vec3(0.64, 0.72, 0.96) + vec3(0.30, 0.24, 0.10) * cos(6.28318 * (t + vec3(0.55, 0.38, 0.18)));
@@ -85,10 +93,8 @@ void main() {
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
 
-  // NONLINEAR chapter: the attractors are drawn on along their trajectories
-  float w3 = clamp(1.0 - abs(uMorph - 3.0), 0.0, 1.0);
-  float reveal = clamp((uMorph - 2.35) / 0.65, 0.0, 1.0);
-  float drawn = mix(1.0, mix(0.08, 1.0, step(aOrder, reveal)), w3);
+  // equation scenes are written in: formula first, then the graph
+  float drawn = drawnFor(2.0, aOrder.x) * drawnFor(3.0, aOrder.y) * drawnFor(4.0, aOrder.z);
 
   float twinkle = 0.7 + 0.3 * sin(uTime * (1.5 + aRand.y * 3.0) + aRand.x * 40.0);
   float depth = smoothstep(26.0, 6.0, -mv.z);

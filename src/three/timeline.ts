@@ -15,24 +15,35 @@ export function progressToMorph(p: number): number {
 
 type V3 = [number, number, number];
 
-/** Camera position per formation; the camera always looks at the origin. */
+/** Camera position and look-at target per formation. */
 export const CAMERA_KEYS: V3[] = [
   [0, 4.6, 4.4], // 01 signal ring, oblique like the reference
   [0, 7.2, 2.2], // 02 vortex from above
-  [6.4, 2.4, 7.6], // 03 data nodes (cosmic web)
-  [0.8, 1.2, 8.8], // 04 nonlinear attractors
-  [-5.6, 2.6, 7.2], // 05 knowledge graph
+  [2.2, 1.6, 10.5], // 03 riemann zeta
+  [-2.2, 1.8, 10.5], // 04 black-scholes
+  [2.0, 2.2, 10.5], // 05 hessian
   [0, 3.0, 8.6], // 06 galaxy wide
 ];
+export const TARGET_KEYS: V3[] = [
+  [0, 0, 0],
+  [0, 0, 0],
+  [0, 0.9, 0],
+  [0, 0.7, 0],
+  [0, 0.8, 0],
+  [0, 0, 0],
+];
 
-export function cameraAt(m: number, out: V3): V3 {
+function lerpKeys(keys: V3[], m: number, out: V3): V3 {
   const i = Math.min(Math.floor(m), CHAPTERS - 2);
   const f = Math.min(Math.max(m - i, 0), 1);
   const s = f * f * (3 - 2 * f);
-  const a = CAMERA_KEYS[i];
-  const b = CAMERA_KEYS[i + 1];
+  const a = keys[i];
+  const b = keys[i + 1];
   out[0] = a[0] + (b[0] - a[0]) * s;
   out[1] = a[1] + (b[1] - a[1]) * s;
   out[2] = a[2] + (b[2] - a[2]) * s;
   return out;
 }
+
+export const cameraAt = (m: number, out: V3) => lerpKeys(CAMERA_KEYS, m, out);
+export const targetAt = (m: number, out: V3) => lerpKeys(TARGET_KEYS, m, out);

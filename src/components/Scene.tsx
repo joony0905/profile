@@ -6,11 +6,9 @@ import {
   mulberry32,
   ribbonRing,
   vortex,
-  dataNodes,
-  lorenz,
-  knowledgeGraph,
   galaxy,
 } from '../three/shapes';
+import { riemann, blackScholes, hessian } from '../three/equations';
 import {
   pointsVertex,
   pointsFragment,
@@ -19,7 +17,8 @@ import {
   starsVertex,
   starsFragment,
 } from '../three/shaders';
-import { cameraAt, progressToMorph } from '../three/timeline';
+import { cameraAt, targetAt, progressToMorph } from '../three/timeline';
+import BigStars, { type StarSpec } from './BigStars';
 
 type Tier = 'high' | 'mid' | 'low';
 
@@ -49,9 +48,17 @@ function buildFormations(count: number) {
   const rng = mulberry32(905);
   const p0 = ribbonRing(count, rng);
   const p1 = vortex(count, rng);
-  const p2 = dataNodes(count, rng);
-  const { pos: p3, order } = lorenz(count, rng);
-  const p4 = knowledgeGraph(count, rng);
+  const z = riemann(count, rng);
+  const b = blackScholes(count, rng);
+  const h = hessian(count, rng);
+  const p2 = z.pos, p3 = b.pos, p4 = h.pos;
+  // writing order per equation scene, packed as vec3 (03, 04, 05)
+  const order = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    order[i * 3] = z.order[i];
+    order[i * 3 + 1] = b.order[i];
+    order[i * 3 + 2] = h.order[i];
+  }
   const p5 = galaxy(count, rng);
   const rand = new Float32Array(count * 4);
   for (let i = 0; i < rand.length; i++) rand[i] = rng();
@@ -69,14 +76,14 @@ function pointsGeometry(f: Formations) {
   g.setAttribute('aP4', new THREE.BufferAttribute(f.p4, 3));
   g.setAttribute('aP5', new THREE.BufferAttribute(f.p5, 3));
   g.setAttribute('aRand', new THREE.BufferAttribute(f.rand, 4));
-  g.setAttribute('aOrder', new THREE.BufferAttribute(f.order, 1));
+  g.setAttribute('aOrder', new THREE.BufferAttribute(f.order, 3));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 12);
   return g;
 }
 
 /** Every `stride`-th particle becomes a two-vertex streak segment. */
 function linesGeometry(f: Formations, stride: number) {
-  const total = f.order.length;
+  const total = f.rand.length / 4;
   const n = Math.floor(total / stride);
   const pick = (src: Float32Array, size: number) => {
     const out = new Float32Array(n * 2 * size);
@@ -95,7 +102,7 @@ function linesGeometry(f: Formations, stride: number) {
   g.setAttribute('aP4', pick(f.p4, 3));
   g.setAttribute('aP5', pick(f.p5, 3));
   g.setAttribute('aRand', pick(f.rand, 4));
-  g.setAttribute('aOrder', pick(f.order, 1));
+  g.setAttribute('aOrder', pick(f.order, 3));
   const end = new Float32Array(n * 2);
   for (let k = 0; k < n; k++) end[k * 2 + 1] = 1;
   g.setAttribute('aEnd', new THREE.BufferAttribute(end, 1));
@@ -284,7 +291,8 @@ function Nebula() {
 
 function CameraRig() {
   const { camera, size } = useThree();
-  const target = useRef<[number, number, number]>([0, 0, 0]);
+  const pos = useRef<[number, number, number]>([0, 0, 0]);
+  const tgt = useRef<[number, number, number]>([0, 0, 0]);
   const look = useMemo(() => new THREE.Vector3(), []);
   useFrame((_, dt) => {
     // damp the scroll-driven morph so wheel steps feel continuous
@@ -293,16 +301,23 @@ function CameraRig() {
     scroll.morph += (goal - scroll.morph) * (1 - Math.exp(-dt * 3.5));
     if (Math.abs(goal - scroll.morph) < 1e-4) scroll.morph = goal;
 
-    cameraAt(scroll.morph, target.current);
-    // pull back on portrait screens so every formation fits the width
+    cameraAt(scroll.morph, pos.current);
+    targetAt(scroll.morph, tgt.current);
+    // pull back on portrait screens so every formation fits the width,
+    // and lift the formation above the description card
     const aspect = size.width / size.height;
     const fit = aspect < 1.2 ? Math.pow(1.2 / aspect, 0.7) : 1;
-    // on portrait screens lift the formation above the description card
-    look.y = aspect < 0.9 ? -1.1 : 0;
-    const [x, y, z] = target.current.map((v) => v * fit);
+    const [tx, ty, tz] = tgt.current;
+    look.set(tx, ty - (aspect < 0.9 ? 1.1 : 0), tz);
+    // formulas stay readable: less mouse parallax in the equation scenes
+    const still = Math.max(0, 1 - Math.abs(scroll.morph - 3) / 1.3);
+    const par = 1 - 0.6 * still;
+    const x = tx + (pos.current[0] - tx) * fit + scroll.mouseX * 0.6 * par;
+    const y = ty + (pos.current[1] - ty) * fit - scroll.mouseY * 0.4 * par;
+    const z = tz + (pos.current[2] - tz) * fit;
     const k = 1 - Math.exp(-dt * 4);
-    camera.position.x += (x + scroll.mouseX * 0.6 - camera.position.x) * k;
-    camera.position.y += (y - scroll.mouseY * 0.4 - camera.position.y) * k;
+    camera.position.x += (x - camera.position.x) * k;
+    camera.position.y += (y - camera.position.y) * k;
     camera.position.z += (z - camera.position.z) * k;
     camera.lookAt(look);
     window.dispatchEvent(new CustomEvent('morph', { detail: scroll.morph }));
@@ -310,7 +325,7 @@ function CameraRig() {
   return null;
 }
 
-export default function Scene() {
+export default function Scene({ stars = [] }: { stars?: StarSpec[] }) {
   const tier = useMemo<Tier>(() => (typeof window === 'undefined' ? 'mid' : detectTier()), []);
 
   useEffect(() => {
@@ -332,6 +347,7 @@ export default function Scene() {
       <CameraRig />
       <Stars count={tier === 'low' ? 1500 : 3500} />
       <Nebula />
+      <BigStars stars={stars} getMorph={() => scroll.morph} />
       <Particles tier={tier} />
       {tier !== 'low' ? (
         <EffectComposer multisampling={0}>
