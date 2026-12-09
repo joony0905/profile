@@ -64,7 +64,7 @@ vec3 formationAt(float mRaw, float t) {
   // 01: the ring and its halo orbit the centre, inner stars faster
   vec3 p0 = rotY(position, tm * 0.285 / (length(position.xz) * 0.5 + 0.35));
   float r1 = length(aP1.xz);
-  vec3 p1 = rotY(aP1, tm * 0.69 / (r1 * 0.55 + 0.35));
+  vec3 p1 = rotY(aP1, tm * 0.414 / (r1 * 0.55 + 0.35));
   // equation scenes hold still so the formulas stay readable
   vec3 p2 = zetaMotion(aP2, tm);
   vec3 p3 = swing(aP3, uPivot3, tm, 0.0);
