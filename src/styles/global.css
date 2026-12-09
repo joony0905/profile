@@ -83,6 +83,10 @@ html.dragging, html.dragging body { cursor: grabbing; user-select: none; }
 .card .timeline time { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.2em; color: var(--accent); }
 .card .timeline strong { font-size: 15px; font-weight: 600; color: var(--star); }
 .card .timeline span { font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.card .timeline span { white-space: pre-wrap; }
+.card .timeline a { color: var(--text); text-decoration: none; border-bottom: 1px solid rgba(110, 168, 255, 0.5); }
+.card .timeline a:hover, .card .timeline a:focus-visible { color: #fff; border-color: #fff; outline: none; }
+.card .timeline a b { margin-left: 3px; font-weight: 400; color: var(--accent); }
 .card .oss { margin-top: 14px !important; font-size: 13px !important; }
 .card .oss a { color: var(--star); text-decoration: none; border-bottom: 1px solid rgba(110, 168, 255, 0.5); }
 .card .oss a:hover, .card .oss a:focus-visible { color: #fff; border-color: #fff; outline: none; }

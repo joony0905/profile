@@ -9,7 +9,7 @@ export interface Entry {
   kicker?: string; // small line above the title
   motto?: string; // one line that reads the scene's math as a way of working
   lines?: string[];
-  timeline?: [string, string, string][]; // [when, what, detail]
+  timeline?: { when: string; what: string; detail: (string | Link)[][] }[]; // detail: lines of text and inline links
   chips?: string[];
   posts?: boolean; // the blog carousel
   oss?: { text: string; link: Link }; // an open-source line with its PR linked inline
@@ -31,10 +31,30 @@ export const toc: Entry[] = [
     star: 'Experience',
     title: 'Experience',
     timeline: [
-      ['2025', 'Student Council President', 'Software Engineering, Kyungpook National Univ.'],
-      ['2025', 'BigData Artificial Intelligence (BDAI) · 10th cohort', '2025.03 – 2025.08'],
-      ['2022 – 2024', 'Republic of Korea Air Force', 'Operations & Administrative Support · 2022.07 – 2024.04'],
-      ['2021 – 2027', 'Kyungpook National University', 'Major in Software Engineering\nDouble major in Economics & Trade\n2021.03 – 2027.02'],
+      {
+        when: '2026',
+        what: 'Open Source Contributor Challenge',
+        detail: [['with ', { label: 'huggingface krew', href: 'https://github.com/Hugging-Face-KREW' }]],
+      },
+      {
+        when: '2025',
+        what: 'BigData Artificial Intelligence (BDAI) · 10th cohort',
+        detail: [['2025.03 – 2025.08', '  ', { label: 'Website', href: 'https://bdaprogram.oopy.io/' }]],
+      },
+      {
+        when: '2022 – 2024',
+        what: 'Republic of Korea Air Force',
+        detail: [['Operations & Administrative Support · 2022.07 – 2024.04']],
+      },
+      {
+        when: '2021 – 2027',
+        what: 'Kyungpook National University',
+        detail: [
+          ['Major in Software Engineering | Student Council President'],
+          ['Double major in Economics & Trade'],
+          ['2021.03 – 2027.02'],
+        ],
+      },
     ],
     links: [],
     pos: [30, 9],

@@ -56,8 +56,23 @@ if (!fresh) console.warn('[rss] feed unreachable at build time, using the snapsh
         {!t.posts && t.lines?.map((l) => <p>{l}</p>)}
         {t.timeline && (
           <ol class="timeline">
-            {t.timeline.map(([when, what, detail]) => (
-              <li><time>{when}</time><strong>{what}</strong><span>{detail.split('\n').map((d, k) => (k ? <><br />{d}</> : d))}</span></li>
+            {t.timeline.map(({ when, what, detail }) => (
+              <li>
+                <time>{when}</time>
+                <strong>{what}</strong>
+                <span>
+                  {detail.map((line, k) => (
+                    <>
+                      {k > 0 && <br />}
+                      {line.map((seg) =>
+                        typeof seg === 'string' ? seg : (
+                          <a href={seg.href} target="_blank" rel="noopener noreferrer">{seg.label}<b aria-hidden="true">↗</b></a>
+                        ),
+                      )}
+                    </>
+                  ))}
+                </span>
+              </li>
             ))}
           </ol>
         )}
