@@ -24,6 +24,8 @@ body {
 }
 
 .stage { position: fixed; inset: 0; z-index: 0; }
+@media (pointer: fine) { body { cursor: grab; } }
+html.dragging, html.dragging body { cursor: grabbing; user-select: none; }
 
 /* scroll track: one screen per formation (+ the hold at the end) */
 .track { position: relative; z-index: 1; pointer-events: none; }

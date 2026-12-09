@@ -40,9 +40,14 @@ const reducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Shared scroll state, read every frame (no React re-renders). */
-const scroll = { morph: 0, prevMorph: 0, mouseX: 0, mouseY: 0, time: 0 };
+const scroll = {
+  morph: 0, prevMorph: 0, mouseX: 0, mouseY: 0, time: 0,
+  // drag-to-look: yaw/pitch the camera around the scene centre
+  yaw: 0, pitch: 0, vYaw: 0, vPitch: 0, dragging: false,
+};
 
 const v3 = (a: number[]) => new THREE.Vector3(a[0], a[1], a[2]);
+const UP = new THREE.Vector3(0, 1, 0);
 
 function scrollProgress(): number {
   const max = document.documentElement.scrollHeight - window.innerHeight;
@@ -151,7 +156,6 @@ function Particles({ tier }: { tier: Tier }) {
         uniforms: {
           ...shared,
           uSize: { value: tier === 'low' ? 40 : 24 },
-          uMouse: { value: new THREE.Vector2() },
           uPixelRatio: { value: Math.min(gl.getPixelRatio(), 2) },
         },
         transparent: true,
@@ -190,7 +194,6 @@ function Particles({ tier }: { tier: Tier }) {
 
   useFrame((_, dt) => {
     shared.uTime.value = scroll.time;
-    (pMat.uniforms.uMouse.value as THREE.Vector2).set(scroll.mouseX, scroll.mouseY);
     shared.uMorph.value = scroll.morph;
     const velocity = scroll.morph - scroll.prevMorph;
     // vortex chapter and any fast scroll get long streaks
@@ -358,6 +361,8 @@ function CameraRig() {
   const pos = useRef<[number, number, number]>([0, 0, 0]);
   const tgt = useRef<[number, number, number]>([0, 0, 0]);
   const look = useMemo(() => new THREE.Vector3(), []);
+  const off = useMemo(() => new THREE.Vector3(), []);
+  const side = useMemo(() => new THREE.Vector3(), []);
   useFrame((_, dt) => {
     // damp the scroll-driven morph so wheel steps feel continuous
     scroll.time += Math.min(dt, 0.05); // one clock for every layer
@@ -377,9 +382,22 @@ function CameraRig() {
     // formulas stay readable: less mouse parallax in the equation scenes
     const still = Math.max(0, 1 - Math.abs(scroll.morph - 3) / 1.3);
     const par = 1 - 0.6 * still;
-    const x = tx + (pos.current[0] - tx) * fit + scroll.mouseX * 0.6 * par;
-    const y = ty + (pos.current[1] - ty) * fit - scroll.mouseY * 0.4 * par;
-    const z = tz + (pos.current[2] - tz) * fit;
+    // drag inertia
+    if (!scroll.dragging) {
+      scroll.yaw += scroll.vYaw;
+      scroll.pitch += scroll.vPitch;
+      const fr = Math.exp(-dt * 4);
+      scroll.vYaw *= fr;
+      scroll.vPitch *= fr;
+    }
+    scroll.pitch = THREE.MathUtils.clamp(scroll.pitch, -0.55, 0.55);
+    off.set((pos.current[0] - tx) * fit, (pos.current[1] - ty) * fit, (pos.current[2] - tz) * fit);
+    off.applyAxisAngle(UP, scroll.yaw);
+    side.crossVectors(UP, off).normalize();
+    off.applyAxisAngle(side, -scroll.pitch);
+    const x = tx + off.x + scroll.mouseX * 0.6 * par;
+    const y = ty + off.y - scroll.mouseY * 0.4 * par;
+    const z = tz + off.z;
     const k = 1 - Math.exp(-dt * 4);
     camera.position.x += (x - camera.position.x) * k;
     camera.position.y += (y - camera.position.y) * k;
@@ -398,8 +416,44 @@ export default function Scene({ stars = [] }: { stars?: StarSpec[] }) {
       scroll.mouseX = (e.clientX / window.innerWidth - 0.5) * 2;
       scroll.mouseY = (e.clientY / window.innerHeight - 0.5) * 2;
     };
+    // drag the empty background (not cards, stars or links) to look around
+    let lastX = 0, lastY = 0;
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' || e.button !== 0) return;
+      if ((e.target as Element).closest('.card, .bigstar, a, button')) return;
+      scroll.dragging = true;
+      scroll.vYaw = scroll.vPitch = 0;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      document.documentElement.classList.add('dragging');
+    };
+    const onDrag = (e: PointerEvent) => {
+      if (!scroll.dragging) return;
+      const dx = (e.clientX - lastX) / window.innerWidth;
+      const dy = (e.clientY - lastY) / window.innerHeight;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      scroll.vYaw = -dx * 3.2;
+      scroll.vPitch = dy * 2.0;
+      scroll.yaw += scroll.vYaw;
+      scroll.pitch += scroll.vPitch;
+    };
+    const onUp = () => {
+      scroll.dragging = false;
+      document.documentElement.classList.remove('dragging');
+    };
     window.addEventListener('pointermove', onMove, { passive: true });
-    return () => window.removeEventListener('pointermove', onMove);
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onDrag, { passive: true });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointermove', onDrag);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
   }, []);
 
   return (

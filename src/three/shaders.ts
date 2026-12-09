@@ -62,9 +62,9 @@ vec3 formationAt(float mRaw, float t) {
   float tm = t * uMotion;
 
   // 01: the ring and its halo orbit the centre, inner stars faster
-  vec3 p0 = rotY(position, tm * 0.95 / (length(position.xz) * 0.5 + 0.35));
+  vec3 p0 = rotY(position, tm * 0.57 / (length(position.xz) * 0.5 + 0.35));
   float r1 = length(aP1.xz);
-  vec3 p1 = rotY(aP1, tm * 1.15 / (r1 * 0.55 + 0.35));
+  vec3 p1 = rotY(aP1, tm * 0.69 / (r1 * 0.55 + 0.35));
   // equation scenes hold still so the formulas stay readable
   vec3 p2 = zetaMotion(aP2, tm);
   vec3 p3 = swing(aP3, uPivot3, tm, 0.0);
@@ -94,7 +94,6 @@ vec3 formationAt(float mRaw, float t) {
 
 export const pointsVertex = /* glsl */ `
 ${formation}
-uniform vec2 uMouse;
 uniform float uSize;
 uniform float uPixelRatio;
 varying float vAlpha;
@@ -141,26 +140,31 @@ void main() {
   float w4 = clamp(1.0 - abs(uMorph - 4.0) * 1.5, 0.0, 1.0);
   float boost = 0.0;
   if (aParam.x >= 0.0) {
-    // 03: light flows along the spiral as t increases
-    boost += w2 * 2.4 * pow(fract(aParam.x * 3.0 - uTime * 0.16), 7.0);
+    // 03: a single soft beam of light travels the spiral as t increases
+    float head = fract(uTime * 0.045);
+    float behind = head - aParam.x;
+    behind += behind < -0.5 ? 1.0 : 0.0;
+    float beam = behind >= 0.0 ? exp(-behind * 28.0) : exp(behind * 160.0);
+    boost += w2 * 0.85 * beam;
   }
   if (aParam.y >= 0.0) {
-    // 04: time to expiry sweeps down the surface; the cursor picks the spot price
+    // 04: time to expiry sweeps down the surface while the spot price drifts across it
     float tau = clamp((aOrder.y - 0.35) / 0.65, 0.0, 1.0);
     float sweep = 1.0 - fract(uTime * 0.09);
-    boost += w3 * 1.6 * exp(-pow((tau - sweep) * 14.0, 2.0));
-    boost += w3 * 2.2 * exp(-pow((aParam.y - (uMouse.x * 0.5 + 0.5)) * 26.0, 2.0));
+    boost += w3 * 0.55 * exp(-pow((tau - sweep) * 12.0, 2.0));
+    float spot = 0.5 + 0.42 * sin(uTime * 0.33);
+    boost += w3 * 0.7 * exp(-pow((aParam.y - spot) * 22.0, 2.0));
   }
   if (aParam.z > -5.0) {
-    // 05: curvature ripples out from x0; the cursor is a probe on the surface
+    // 05: curvature ripples out from x0 while a probe of light wanders the saddle
     float r = length(aParam.zw);
-    boost += w4 * 1.8 * pow(fract(r * 1.6 - uTime * 0.22), 9.0);
-    vec2 m = vec2(uMouse.x, -uMouse.y) * 1.1;
+    boost += w4 * 0.55 * pow(fract(r * 1.6 - uTime * 0.22), 9.0);
+    vec2 m = 0.72 * vec2(sin(uTime * 0.29), sin(uTime * 0.21 + 1.3));
     vec2 dm = aParam.zw - m;
-    boost += w4 * 2.6 * exp(-dot(dm, dm) * 14.0);
+    boost += w4 * 0.8 * exp(-dot(dm, dm) * 12.0);
   }
   vAlpha *= 1.0 + boost;
-  float size = uSize * uPixelRatio * (0.55 + aRand.z * 0.9) / -mv.z * (1.0 + 0.45 * min(boost, 2.0));
+  float size = uSize * uPixelRatio * (0.55 + aRand.z * 0.9) / -mv.z * (1.0 + 0.25 * min(boost, 1.0));
   gl_PointSize = size * (1.0 + vSpark * 5.0);
 }
 `;
