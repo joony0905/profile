@@ -64,7 +64,7 @@ function buildFormations(count: number) {
   const p2 = z.pos, p3 = b.pos, p4 = h.pos;
   // writing order per equation scene, packed as vec3 (03, 04, 05)
   const order = new Float32Array(count * 3);
-  // graph coordinates for live highlights: x zeta t, y BS spot, zw hessian (x, y)
+  // graph coordinates for live highlights: x zeta t, y BS path (time, itm, stream), zw hessian (x, y)
   const param = new Float32Array(count * 4);
   for (let i = 0; i < count; i++) {
     order[i * 3] = z.order[i];

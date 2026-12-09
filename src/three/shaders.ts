@@ -46,7 +46,7 @@ attribute vec3 aP4;
 attribute vec3 aP5;
 attribute vec4 aRand;
 attribute vec3 aOrder; // writing order for scenes 03, 04, 05
-attribute vec4 aParam; // graph coords: x zeta t, y BS spot, zw hessian (x, y); negative/9 = none
+attribute vec4 aParam; // graph coords: x zeta t, y BS path (time, itm, stream), zw hessian (x, y); negative/9 = none
 
 // staggered morph value for this particle: each one departs a bit later
 float localMorph(float m) {
@@ -148,12 +148,17 @@ void main() {
     boost += w2 * 0.85 * beam;
   }
   if (aParam.y >= 0.0) {
-    // 04: time to expiry sweeps down the surface while the spot price drifts across it
-    float tau = clamp((aOrder.y - 0.35) / 0.65, 0.0, 1.0);
-    float sweep = 1.0 - fract(uTime * 0.09);
-    boost += w3 * 0.55 * exp(-pow((tau - sweep) * 12.0, 2.0));
-    float spot = 0.5 + 0.42 * sin(uTime * 0.33);
-    boost += w3 * 0.7 * exp(-pow((aParam.y - spot) * 22.0, 2.0));
+    // 04: soft pulses of light run along groups of paths; in-the-money paths glow near maturity
+    float bucket = floor(aParam.y / 4.0);
+    float rem = aParam.y - bucket * 4.0;
+    float itm = step(2.0, rem);
+    float tf = rem - itm * 2.0;
+    vSpark *= 1.0 - 0.9 * w3; // keep the paths as clean threads
+    float head = fract(uTime * 0.07 + bucket * 0.371);
+    float lag = head - tf;
+    float pulse = lag >= 0.0 ? exp(-lag * 18.0) : exp(lag * 120.0);
+    boost += w3 * 0.6 * pulse * (0.4 + 0.6 * step(mod(bucket, 3.0), 0.5));
+    boost += w3 * 0.35 * itm * smoothstep(0.55, 1.0, tf) * (0.75 + 0.25 * sin(uTime * 0.5));
   }
   if (aParam.z > -5.0) {
     // 05: curvature ripples out from x0 while a probe of light wanders the saddle

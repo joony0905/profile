@@ -8,7 +8,7 @@
 // scene as it scrolls in.
 
 import type { Rng } from './shapes';
-import { zeta, bsCall } from './math';
+import { zeta } from './math';
 import { siOpenjdk, siPython, siSpringboot, siFastapi, siRedis, siHuggingface } from 'simple-icons';
 
 type V3 = [number, number, number];
@@ -154,7 +154,7 @@ const toEye = (k: number, c: V3) => sub(EQ_CAMERA[k].eye, c);
 export const MOTION = {
   pivot2: [-0.3, 0.5, 0] as V3, // zeta spiral
   axis2: norm(toEye(0, EQ_CAMERA[0].target)), // view axis for the spiral's turn
-  pivot3: [-0.2, -1.0, 0] as V3, // black-scholes surface
+  pivot3: [-0.4, 0.2, 0.8] as V3, // monte carlo path bundle
   pivot4: [0.4, -1.6, 0] as V3, // hessian saddle
 };
 /** A point set back behind the graph, so the graph passes in front of it. */
@@ -339,41 +339,94 @@ function riemannInk(ink: Ink, from: number, count: number, rng: Rng) {
 
 // --------------------------------------------- 04 · BLACK–SCHOLES ----
 
-const BS = { K: 100, r: 0.03, sigma: 0.28 };
-function bsPlace(S: number, tau: number): V3 {
-  const C = bsCall(S, BS.K, BS.r, BS.sigma, tau);
-  let p: V3 = [((S - 100) / 45) * 5.4, (C / 48) * 4.6, (tau - 0.5) * 6.4];
-  p = rotY(p, -0.6);
-  p = rotX(p, 0.62); // tip the long-dated edge up so the surface faces the viewer
-  return [p[0] - 0.2, p[1] - 2.0, p[2]];
+const BS = { S0: 100, K: 112, mu: 0.08, sigma: 0.3 };
+const BS_X = 10.5; // time axis length
+const BS_Y = 4.4; // per unit of log-price
+const BS_Z = 2.2; // per unit of the depth Brownian component
+const BS_SHIFT: V3 = [-1.3, 0.2, 0];
+function bsPlace(t: number, logS: number, w: number): V3 {
+  let p: V3 = [(t - 0.5) * BS_X, logS * BS_Y, w * BS_Z];
+  p = rotY(p, -0.3); // maturity end swings toward the viewer
+  return add(p, BS_SHIFT);
 }
+/** Packs time fraction, in-the-money flag and a stream bucket for the shader. */
+const bsParam = (tf: number, itm: boolean, bucket: number) => Math.min(tf, 0.999) + (itm ? 2 : 0) + bucket * 4;
 
-/** Main field: the call-price surface C(S, τ) and the payoff at expiry. */
+/** Main field: a Monte Carlo bundle of GBM price paths fanning out from S₀,
+ *  with the terminal price distribution and the strike K at maturity. */
 export function blackScholesGraph(count: number, rng: Rng): Formation {
   const pos = new Float32Array(count * 3);
   const order = new Float32Array(count);
   const param = new Float32Array(count * 2).fill(-9);
-  const [nSurf, nPayoff, nDust] = budget(count, [0.72, 0.08]);
-  let i = 0;
-  for (let k = 0; k < nSurf; k++, i++) {
-    const roll = rng();
-    let S: number, tau: number;
-    if (roll < 0.4) {
-      S = 55 + rng() * 90; tau = Math.floor(rng() * 17) / 16;
-    } else if (roll < 0.8) {
-      S = 55 + (Math.floor(rng() * 21) / 20) * 90; tau = rng();
-    } else {
-      S = 55 + rng() * 90; tau = rng();
+  const [nPath, nBars, nCurve, nStrike, nDust] = budget(count, [0.62, 0.08, 0.04, 0.03]);
+  const STEPS = 90;
+  const nPaths = Math.max(24, Math.min(44, Math.round(nPath / 420)));
+  const dt = 1 / STEPS;
+  const drift = (BS.mu - 0.5 * BS.sigma * BS.sigma) * dt;
+  const vol = BS.sigma * Math.sqrt(dt);
+  const logK = Math.log(BS.K / BS.S0);
+  const paths: { y: Float32Array; z: Float32Array; itm: boolean; bucket: number }[] = [];
+  for (let k = 0; k < nPaths; k++) {
+    const y = new Float32Array(STEPS + 1);
+    const z = new Float32Array(STEPS + 1);
+    for (let s = 1; s <= STEPS; s++) {
+      y[s] = y[s - 1] + drift + vol * gauss(rng);
+      z[s] = z[s - 1] + Math.sqrt(dt) * gauss(rng);
     }
-    put(pos, i, bsPlace(S, Math.max(tau, 0.002)), roll < 0.8 ? 0.008 : 0.03, rng);
-    order[i] = 0.35 + 0.65 * tau;
-    param[i * 2] = (S - 55) / 90;
+    paths.push({ y, z, itm: y[STEPS] > logK, bucket: Math.floor(rng() * 8) });
   }
-  for (let k = 0; k < nPayoff; k++, i++) {
-    const S = 55 + rng() * 90;
-    put(pos, i, bsPlace(S, 0), 0.012, rng);
-    order[i] = 0.35;
-    param[i * 2] = (S - 55) / 90;
+  let i = 0;
+  // the paths themselves, sampled continuously along time
+  for (let k = 0; k < nPath; k++, i++) {
+    const path = paths[k % nPaths];
+    const tf = rng();
+    const f = tf * STEPS;
+    const s = Math.min(Math.floor(f), STEPS - 1);
+    const a = f - s;
+    const ly = path.y[s] + (path.y[s + 1] - path.y[s]) * a;
+    const lz = path.z[s] + (path.z[s + 1] - path.z[s]) * a;
+    put(pos, i, bsPlace(tf, ly, lz), 0, rng);
+    order[i] = 0.35 + 0.6 * tf;
+    param[i * 2] = bsParam(tf, path.itm, path.bucket);
+  }
+  // terminal distribution: histogram bars of the simulated S_T, standing out past maturity
+  const mean = (BS.mu - 0.5 * BS.sigma * BS.sigma);
+  const sd = BS.sigma;
+  const BINS = 36;
+  const lo = mean - 3.2 * sd, hi = mean + 3.2 * sd;
+  const hist = new Float32Array(BINS);
+  for (const pth of paths) {
+    const b = Math.floor(((pth.y[STEPS] - lo) / (hi - lo)) * BINS);
+    if (b >= 0 && b < BINS) hist[b]++;
+  }
+  const pdf = (ly: number) => Math.exp(-0.5 * ((ly - mean) / sd) ** 2);
+  // smooth the noisy histogram toward the analytic shape so the bars read cleanly
+  const peak = Math.max(...hist) || 1;
+  const H = 0.34; // bar height in time units past T
+  for (let k = 0; k < nBars; k++, i++) {
+    const b = Math.floor(rng() * BINS);
+    const ly = lo + ((b + 0.15 + rng() * 0.7) / BINS) * (hi - lo);
+    const h = H * (0.55 * pdf(ly) + 0.45 * hist[b] / peak);
+    const t = 1 + 0.03 + rng() * h;
+    put(pos, i, bsPlace(t, ly, (rng() - 0.5) * 0.12), 0.004, rng);
+    order[i] = 0.92 + 0.06 * rng();
+    param[i * 2] = bsParam(1, ly > logK, b % 8);
+  }
+  // the analytic lognormal density as a bright outline over the bars
+  for (let k = 0; k < nCurve; k++, i++) {
+    const ly = lo + rng() * (hi - lo);
+    put(pos, i, bsPlace(1 + 0.03 + H * pdf(ly), ly, 0), 0.006, rng);
+    order[i] = 0.95;
+    param[i * 2] = bsParam(1, ly > logK, 0);
+  }
+  // strike K: a dotted line along time and a bar across the depth at maturity
+  for (let k = 0; k < nStrike; k++, i++) {
+    const across = rng() < 0.45;
+    const p = across
+      ? bsPlace(1.0, logK, (rng() - 0.5) * 3.6)
+      : bsPlace(Math.floor(rng() * 90) / 90 + rng() * 0.004, logK, 0);
+    put(pos, i, p, 0.004, rng);
+    order[i] = across ? 0.96 : 0.3 + 0.6 * rng();
   }
   fieldDust(pos, order, i, nDust, rng);
   return { pos, order, param };
