@@ -1,16 +1,17 @@
-// Table of contents: one big star per scene. Positions are % of the viewport (desktop).
-// Pinned repos are static for now; later a build step can read them from GitHub.
+// Table of contents: one big star per stop. Positions are % of the viewport (desktop).
+// Pinned repos are static for now; the blog card reads the RSS feed (see rss.ts).
 
-export interface Link { label: string; href: string }
+export interface Link { label: string; href: string; external?: boolean }
 export interface Entry {
   id: string;
   star: string; // name shown next to the big star
-  scene: string; // small caption, matches the motion scene
   title: string;
-  lines: string[];
-  chips?: string[];
-  journey?: string[]; // a short timeline under the intro
+  kicker?: string; // small line above the title
   motto?: string; // one line that reads the scene's math as a way of working
+  lines?: string[];
+  timeline?: [string, string, string][]; // [when, what, detail]
+  chips?: string[];
+  posts?: boolean; // the blog carousel
   links: Link[];
   pos: [number, number];
 }
@@ -19,63 +20,70 @@ export const toc: Entry[] = [
   {
     id: 'about',
     star: 'About',
-    scene: 'Market Signal',
-    title: 'Hi, I’m Yejun',
-    lines: [
-      '소프트웨어 엔지니어링과 AI로 금융과 기술을 잇는 풀스택 엔지니어입니다.',
-      '경북대학교 소프트웨어공학 전공 · 경제통상학 복수전공',
-    ],
-    journey: [
-      '2026 · Hugging Face LightEval 오픈소스 기여 (IFEval-Ko)',
-      '2025 · BigData Artificial Intelligence (BDAI) 10기',
-      '2025 · 소프트웨어공학과 학생회장',
-      '2022–2024 · 대한민국 공군 운영·행정지원',
-    ],
-    links: [{ label: 'LightEval PR #1503', href: 'https://github.com/huggingface/lighteval/pull/1503' }],
-    pos: [14, 16],
+    title: 'Hi, I’m Yejun 👋',
+    lines: ['I’m interested in bridging finance and technology through software engineering and AI.'],
+    links: [],
+    pos: [12, 18],
   },
   {
-    id: 'github',
-    star: 'GitHub',
-    scene: 'Riemann Hypothesis',
-    title: 'GitHub',
+    id: 'experience',
+    star: 'Experience',
+    title: 'Experience',
+    timeline: [
+      ['2025', 'Student Council President', 'Software Engineering, Kyungpook National Univ.'],
+      ['2025', 'BigData Artificial Intelligence (BDAI) · 10th cohort', '2025.03 – 2025.08'],
+      ['2022 – 2024', 'Republic of Korea Air Force', 'Operations & Administrative Support · 2022.07 – 2024.04'],
+      ['2021 – 2027', 'Kyungpook National University', 'Software Engineering · double major in Economics & Trade · 2021.03 – 2027.02'],
+    ],
+    links: [],
+    pos: [30, 9],
+  },
+  {
+    id: 'skills',
+    star: 'Skills',
+    title: 'Skills',
     motto: 'Engineering begins with the unknown.',
     lines: ['백엔드와 데이터, AI를 오가며 만듭니다.'],
-    chips: ['Java', 'Python', 'SQL', 'Spring Boot', 'FastAPI', 'Redis', 'Hugging Face'],
-    links: [{ label: 'github.com/joony0905', href: 'https://github.com/joony0905' }],
-    pos: [40, 10],
+    chips: ['Java', 'Python', 'SQL', 'Spring Boot', 'FastAPI', 'Redis', 'Hugging Face', 'Git'],
+    links: [],
+    pos: [52, 14],
   },
   {
     id: 'projects',
     star: 'Projects',
-    scene: 'Black–Scholes',
     title: 'Projects',
     motto: 'Explore possibilities, not predictions.',
     lines: ['QAIMA · Quantitative Automated Investment Management Assistant', 'Java'],
-    links: [{ label: 'QAIMA 저장소', href: 'https://github.com/joony0905/QAIMA' }],
-    pos: [66, 9],
+    links: [
+      { label: 'QAIMA 저장소', href: 'https://github.com/joony0905/QAIMA', external: true },
+      { label: 'github.com/joony0905', href: 'https://github.com/joony0905', external: true },
+    ],
+    pos: [74, 8],
   },
   {
     id: 'blog',
     star: 'Blog',
-    scene: 'Hessian Matrix',
-    title: 'Dear Fintech. Blog',
+    title: 'Writing & Open Source',
     motto: 'Find structure within complexity.',
-    lines: [
-      'Exploring finance through engineering.',
-      '최근 · 한국거래소는 불법 공매도를 어떻게 적발할까?',
-      '최근 · Apache Flink의 Event Time과 Watermark',
+    posts: true,
+    lines: ['🤗 Hugging Face LightEval · IFEval-Ko 기여 (PR #1503)'],
+    links: [
+      { label: 'dearfintech.dev', href: 'https://dearfintech.dev', external: true },
+      { label: 'Instagram @dearfintech', href: 'https://instagram.com/dearfintech', external: true },
+      { label: 'LightEval PR #1503', href: 'https://github.com/huggingface/lighteval/pull/1503', external: true },
     ],
-    links: [{ label: 'dearfintech.dev', href: 'https://dearfintech.dev' }],
     pos: [90, 30],
   },
   {
-    id: 'instagram',
-    star: 'Instagram',
-    scene: 'Dear Fintech.',
-    title: '@dearfintech',
-    lines: ['Finance · AI · Culture 이야기를 짧게 나눕니다.'],
-    links: [{ label: 'instagram.com/dearfintech', href: 'https://instagram.com/dearfintech' }],
+    id: 'contact',
+    star: 'Contact',
+    kicker: 'Contact',
+    title: 'Dear Fintech.',
+    lines: ['Finance / AI / Culture'],
+    links: [
+      { label: 'Email · ss939552@gmail.com', href: 'mailto:ss939552@gmail.com' },
+      { label: 'Instagram · @dearfintech', href: 'https://instagram.com/dearfintech', external: true },
+    ],
     pos: [86, 70],
   },
 ];

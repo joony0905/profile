@@ -30,13 +30,8 @@ describe('progressToMorph', () => {
       if (k < SECTIONS - 1) expect(progressToMorph(at(k) + per * 0.1)).toBe(STOPS[k]);
     }
   });
-  it('has no stop on the vortex, but sweeps through it between the first two sections', () => {
-    expect(STOPS).not.toContain(1);
-    const seen = Array.from({ length: 400 }, (_, i) => progressToMorph((at(1) * i) / 400));
-    expect(seen.some((m) => Math.abs(m - 1) < 0.02)).toBe(true);
-    // and it lingers there: a good share of that scroll is spent near the vortex
-    const near = seen.filter((m) => Math.abs(m - 1) < 0.35).length / seen.length;
-    expect(near).toBeGreaterThan(0.2);
+  it('rests on every formation, one per section', () => {
+    expect([...STOPS]).toEqual(Array.from({ length: FORMATIONS }, (_, k) => k));
   });
 });
 
@@ -48,9 +43,6 @@ describe('cards and stars', () => {
       expect(op[k]).toBe(1);
       expect(stopIndex(STOPS[k])).toBe(k);
     }
-  });
-  it('shows no card while the vortex sweeps past', () => {
-    for (let j = 0; j < SECTIONS; j++) expect(cardOpacity(1, j)).toBe(0);
   });
   it('never shows two cards as live at once while scrolling', () => {
     for (let p = 0; p <= 1; p += 0.001) {
@@ -66,8 +58,8 @@ describe('camera keys', () => {
     expect(CAMERA_KEYS).toHaveLength(FORMATIONS);
     expect(TARGET_KEYS).toHaveLength(FORMATIONS);
   });
-  it('passes through every key at integer morph values', () => {
-    for (let k = 0; k < FORMATIONS; k++) {
+  it('passes through the key of every stop', () => {
+    for (const k of STOPS) {
       cameraAt(k, v()).forEach((x, i) => expect(x).toBeCloseTo(CAMERA_KEYS[k][i], 9));
       targetAt(k, v()).forEach((x, i) => expect(x).toBeCloseTo(TARGET_KEYS[k][i], 9));
     }

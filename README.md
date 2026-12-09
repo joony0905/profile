@@ -31,6 +31,7 @@ npm test         # 수치 계산(제타, 정규분포, 블랙-숄즈), 스크롤
 
 - `?quality=high|mid|low` 를 주소에 붙이면 품질 단계를 고정하고 자동 하향을 끕니다(캡처·테스트용).
 - 품질은 GPU 이름(WebGL renderer)·화면 폭·코어·메모리로 먼저 정하고, 실제 프레임이 느리면 해상도 → 후처리 → 입자 수 순서로 낮춥니다.
+- 블로그 카드는 RSS(`https://dearfintech.dev/rss`)를 읽어요. 빌드할 때 최신 6개를 페이지에 넣고, 배포된 사이트에서는 `functions/api/posts.ts`(Cloudflare Pages Function, 30분 캐시)로 새 글을 다시 받아와 재배포 없이 갱신돼요. 피드를 못 읽으면 `src/data/posts-snapshot.ts`를 씁니다.
 - WebGL을 쓸 수 없거나 3D가 실패하면 정적 모드로 바뀌어 스크롤로 카드가 그대로 보이고, JS가 꺼져 있으면 카드가 목록으로 보입니다.
 
 ## 배포 (Cloudflare Pages)
