@@ -517,17 +517,17 @@ function blackScholesInk(ink: Ink, from: number, count: number, rng: Rng) {
   const text = sampleCanvas(1600, 560, (ctx) => {
     const label = (s: string, y: number) => {
       ctx.textAlign = 'center';
-      ctx.font = `600 40px "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "WenQuanYi Zen Hei", sans-serif`;
+      ctx.font = `italic 40px ${FONT}`;
       ctx.fillText(s, 800, y);
     };
-    label('01 — 확률적 움직임', 30);
+    label('01', 30);
     mathLine(ctx, ['dS', { sub: 't' }, ' = μS', { sub: 't' }, ' dt + σS', { sub: 't' }, ' dW', { sub: 't' }], 800, 100, 60);
-    label('02 — 가능한 미래의 생성', 196);
+    label('02', 196);
     mathLine(ctx, [
       'S', { sub: 'T' }, ' = S', { sub: '0' }, ' exp', { big: '[' }, { big: '(' }, 'μ − ', { frac: ['σ²', '2'] },
       { big: ')' }, 'T + σ', { sqrt: 'T' }, ' Z', { big: ']' },
     ], 800, 280, 60);
-    label('03 — 반복적인 탐색을 통한 추정', 390);
+    label('03', 390);
     mathLine(ctx, [
       { hat: 'E' }, '[f(S', { sub: 'T' }, ')] = ', { frac: ['1', 'N'] }, { sum: ['i=1', 'N'] },
       ' f(S', { subsup: ['T', '(i)'] }, ')',
