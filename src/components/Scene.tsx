@@ -488,24 +488,44 @@ export default function Scene({ stars = [] }: { stars?: StarSpec[] }) {
 
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return; // no hover parallax from fingers
       scroll.mouseX = (e.clientX / window.innerWidth - 0.5) * 2;
       scroll.mouseY = (e.clientY / window.innerHeight - 0.5) * 2;
     };
-    // drag the empty background (not cards, stars or links) to look around
-    let lastX = 0, lastY = 0;
+    // drag the empty background (not cards, stars or links) to look around.
+    // On touch screens only a sideways swipe turns the view; an up/down swipe
+    // stays a page scroll (the stage is touch-action: pan-y, see global.css).
+    let lastX = 0, lastY = 0, startX = 0, startY = 0;
+    let touch: 'none' | 'pending' | 'turn' = 'none';
     const onDown = (e: PointerEvent) => {
-      if (e.pointerType === 'touch' || e.button !== 0) return;
+      if (e.button !== 0) return;
       if ((e.target as Element).closest('.card, .bigstar, a, button')) return;
-      scroll.dragging = true;
+      lastX = startX = e.clientX;
+      lastY = startY = e.clientY;
       scroll.vYaw = scroll.vPitch = 0;
-      lastX = e.clientX;
-      lastY = e.clientY;
+      if (e.pointerType === 'touch') {
+        touch = 'pending';
+        return;
+      }
+      scroll.dragging = true;
       document.documentElement.classList.add('dragging');
     };
     const onDrag = (e: PointerEvent) => {
+      if (touch === 'pending') {
+        const dx = e.clientX - startX, dy = e.clientY - startY;
+        if (Math.hypot(dx, dy) < 10) return;
+        if (Math.abs(dx) > Math.abs(dy) * 1.2) {
+          touch = 'turn';
+          scroll.dragging = true;
+          lastX = e.clientX;
+        } else {
+          touch = 'none'; // a scroll: leave it to the browser
+          return;
+        }
+      }
       if (!scroll.dragging) return;
       const dx = (e.clientX - lastX) / window.innerWidth;
-      const dy = (e.clientY - lastY) / window.innerHeight;
+      const dy = touch === 'turn' ? 0 : (e.clientY - lastY) / window.innerHeight;
       lastX = e.clientX;
       lastY = e.clientY;
       scroll.vYaw = -dx * 3.2;
@@ -514,6 +534,7 @@ export default function Scene({ stars = [] }: { stars?: StarSpec[] }) {
       scroll.pitch += scroll.vPitch;
     };
     const onUp = () => {
+      touch = 'none';
       scroll.dragging = false;
       document.documentElement.classList.remove('dragging');
     };
