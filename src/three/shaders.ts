@@ -193,3 +193,43 @@ void main() {
   gl_FragColor = vec4(vec3(0.86, 0.9, 1.0), a * vAlpha * 0.8);
 }
 `;
+
+// Ink layer: formulas and icons for scenes 03-05. Each star flies in from a
+// scatter position as its scene arrives, in writing order, and leaves with it.
+export const inkVertex = /* glsl */ `
+uniform float uMorph;
+uniform float uTime;
+uniform float uSize;
+uniform float uPixelRatio;
+attribute float aOrder;
+attribute float aScene;
+attribute vec3 aSeed;
+varying float vAlpha;
+varying float vTint;
+void main() {
+  float w = clamp(1.0 - abs(uMorph - aScene) * 1.7, 0.0, 1.0);
+  float reveal = clamp((uMorph - (aScene - 0.8)) / 0.8, 0.0, 1.0);
+  float written = smoothstep(aOrder, aOrder + 0.05, reveal);
+  float e = w * w * (3.0 - 2.0 * w);
+  e *= (uMorph < aScene) ? written : 1.0;
+  vec3 scatter = position + (aSeed - 0.5) * 7.0;
+  vec3 p = mix(scatter, position, e);
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  float twinkle = 0.8 + 0.2 * sin(uTime * (1.2 + aSeed.x * 2.5) + aSeed.y * 40.0);
+  vAlpha = e * twinkle * (0.55 + 0.45 * aSeed.z);
+  vTint = aSeed.x;
+  gl_PointSize = uSize * uPixelRatio * (0.7 + aSeed.z * 0.6) / -mv.z;
+}
+`;
+
+export const inkFragment = /* glsl */ `
+varying float vAlpha;
+varying float vTint;
+void main() {
+  float d = length(gl_PointCoord - 0.5);
+  float a = smoothstep(0.5, 0.1, d);
+  vec3 col = mix(vec3(0.78, 0.86, 1.0), vec3(1.0), vTint * 0.6);
+  gl_FragColor = vec4(col, a * vAlpha);
+}
+`;

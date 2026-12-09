@@ -1,12 +1,19 @@
-// Equation scenes: stars that write a formula and draw its graph in 3D.
-// Each generator returns positions plus a 0..1 "writing order" (text first, then graph)
-// that the shader uses to reveal the scene as it scrolls in.
+// Equation scenes (03 Riemann, 04 Black–Scholes, 05 Hessian).
+//
+// Each scene is split in two:
+//  - the GRAPH, drawn by the main morphing particle field;
+//  - the INK (formulas and stack icons), drawn by a separate, denser layer of
+//    small sharp stars so the writing stays legible.
+// Every particle carries a 0..1 "writing order" the shaders use to reveal the
+// scene as it scrolls in.
 
 import type { Rng } from './shapes';
 import { zeta, bsCall } from './math';
+import { siOpenjdk, siPython, siSpringboot, siFastapi, siRedis, siHuggingface } from 'simple-icons';
 
 type V3 = [number, number, number];
 export interface Formation { pos: Float32Array; order: Float32Array }
+export interface Ink { pos: Float32Array; order: Float32Array; scene: Float32Array }
 
 const FONT = '"Times New Roman", "Liberation Serif", "DejaVu Serif", serif';
 
@@ -15,18 +22,21 @@ function gauss(rng: Rng): number {
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rng());
 }
 
-// ---------------------------------------------------------------- text ----
+// ---------------------------------------------------------- sampling ----
 
-interface TextSample { u: Float32Array; v: Float32Array; aspect: number }
+interface Sample { u: Float32Array; v: Float32Array; aspect: number }
 
-/** Draws onto an offscreen canvas and samples `count` lit pixels as (u, v) in 0..1. */
+/** Draws onto an offscreen canvas and samples `count` lit pixels as (u, v) in 0..1.
+ *  `edgeBias` of the samples come from outline pixels, which keeps big filled
+ *  shapes (icons) crisp instead of reading as blobs. */
 function sampleCanvas(
   w: number,
   h: number,
   draw: (ctx: CanvasRenderingContext2D) => void,
   count: number,
   rng: Rng,
-): TextSample {
+  edgeBias = 0,
+): Sample {
   const cv = document.createElement('canvas');
   cv.width = w;
   cv.height = h;
@@ -36,49 +46,64 @@ function sampleCanvas(
   ctx.textBaseline = 'middle';
   draw(ctx);
   const data = ctx.getImageData(0, 0, w, h).data;
+  const on = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && data[(y * w + x) * 4 + 3] > 110;
   const lit: number[] = [];
-  for (let i = 0; i < w * h; i++) if (data[i * 4 + 3] > 110) lit.push(i);
+  const edge: number[] = [];
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!on(x, y)) continue;
+      const i = y * w + x;
+      lit.push(i);
+      if (edgeBias > 0 && (!on(x - 1, y) || !on(x + 1, y) || !on(x, y - 1) || !on(x, y + 1))) edge.push(i);
+    }
+  }
   const u = new Float32Array(count);
   const v = new Float32Array(count);
   for (let k = 0; k < count; k++) {
-    const i = lit.length ? lit[Math.floor(rng() * lit.length)] : 0;
+    const pool = edge.length && rng() < edgeBias ? edge : lit;
+    const i = pool.length ? pool[Math.floor(rng() * pool.length)] : 0;
     u[k] = ((i % w) + rng()) / w;
     v[k] = (Math.floor(i / w) + rng()) / h;
   }
   return { u, v, aspect: h / w };
 }
 
-/** Places sampled text on a plane centred at `c`, turned to face `eye`. */
-function placeText(
-  s: TextSample,
-  width: number,
-  c: V3,
-  eye: V3,
-  out: Float32Array,
-  order: Float32Array,
-  offset: number,
-  orderSpan: [number, number],
-) {
-  let nx = eye[0] - c[0], ny = eye[1] - c[1], nz = eye[2] - c[2];
-  const nl = Math.hypot(nx, ny, nz);
-  nx /= nl; ny /= nl; nz /= nl;
-  // right = up × n, up' = n × right
-  let rx = nz, ry = 0, rz = -nx;
+/** Orthonormal in-plane axes for a plane with normal `n` (right stays horizontal). */
+function planeBasis(n: V3): { r: V3; up: V3 } {
+  const l = Math.hypot(...n);
+  const nx = n[0] / l, ny = n[1] / l, nz = n[2] / l;
+  let rx = nz, rz = -nx;
   const rl = Math.hypot(rx, rz) || 1;
   rx /= rl; rz /= rl;
-  const ux = ny * rz - nz * ry, uy = nz * rx - nx * rz, uz = nx * ry - ny * rx;
+  return { r: [rx, 0, rz], up: [ny * rz, nz * rx - nx * rz, -ny * rx] };
+}
+
+/** Writes a sample onto a plane centred at `c` with normal `n`. */
+function placeSample(
+  s: Sample,
+  width: number,
+  c: V3,
+  n: V3,
+  ink: Ink,
+  offset: number,
+  scene: number,
+  orderOf: (u: number, v: number) => number,
+) {
+  const { r, up } = planeBasis(n);
   const height = width * s.aspect;
   for (let k = 0; k < s.u.length; k++) {
     const a = (s.u[k] - 0.5) * width;
     const b = (0.5 - s.v[k]) * height;
     const i = offset + k;
-    out[i * 3] = c[0] + rx * a + ux * b;
-    out[i * 3 + 1] = c[1] + ry * a + uy * b;
-    out[i * 3 + 2] = c[2] + rz * a + uz * b;
-    // written top-to-bottom, left-to-right
-    order[i] = orderSpan[0] + (orderSpan[1] - orderSpan[0]) * (0.62 * s.v[k] + 0.38 * s.u[k]);
+    ink.pos[i * 3] = c[0] + r[0] * a + up[0] * b;
+    ink.pos[i * 3 + 1] = c[1] + r[1] * a + up[1] * b;
+    ink.pos[i * 3 + 2] = c[2] + r[2] * a + up[2] * b;
+    ink.order[i] = orderOf(s.u[k], s.v[k]);
+    ink.scene[i] = scene;
   }
 }
+
+const writing = (from: number, to: number) => (u: number, v: number) => from + (to - from) * (0.62 * v + 0.38 * u);
 
 // ------------------------------------------------------------ helpers ----
 
@@ -90,6 +115,10 @@ function rotX(p: V3, a: number): V3 {
   const c = Math.cos(a), s = Math.sin(a);
   return [p[0], c * p[1] - s * p[2], s * p[1] + c * p[2]];
 }
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const scale = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
+const norm = (a: V3): V3 => scale(a, 1 / (Math.hypot(...a) || 1));
 
 function put(out: Float32Array, i: number, p: V3, jitter: number, rng: Rng) {
   out[i * 3] = p[0] + gauss(rng) * jitter;
@@ -104,94 +133,235 @@ function budget(count: number, shares: number[]): number[] {
   return out;
 }
 
-export const TEXT_EYES: V3[] = [
-  [2.2, 1.6, 10.5], // 03 riemann
-  [-2.2, 1.8, 10.5], // 04 black-scholes
-  [2.0, 2.2, 10.5], // 05 hessian
+/** A deep star field filling the whole frame around the graph. */
+export function fieldDust(pos: Float32Array, order: Float32Array, from: number, n: number, rng: Rng) {
+  for (let k = 0, i = from; k < n; k++, i++) {
+    put(pos, i, [(rng() - 0.5) * 22, (rng() - 0.5) * 13, (rng() - 0.5) * 12 - 1], 0, rng);
+    order[i] = rng() * 0.3;
+  }
+}
+
+/** Camera position and look-at target for each equation scene (shared with timeline). */
+export const EQ_CAMERA: { eye: V3; target: V3 }[] = [
+  { eye: [1.6, 1.4, 11.0], target: [0.3, 0.2, 0] }, // 03 riemann
+  { eye: [-2.2, 1.8, 10.5], target: [0, 0.4, 0] }, // 04 black-scholes
+  { eye: [2.0, 2.2, 10.5], target: [0, 0.4, 0] }, // 05 hessian
 ];
+const toEye = (k: number, c: V3) => sub(EQ_CAMERA[k].eye, c);
+/** A point floating in front of the graph, between it and the viewer. */
+const inFront = (k: number, lift: V3): V3 => {
+  const t = EQ_CAMERA[k].target;
+  return add(add(t, scale(norm(toEye(k, t)), 3.2)), lift);
+};
 
 // ------------------------------------------------- 03 · RIEMANN ZETA ----
 
 const ZEROS = [14.134725, 21.02204, 25.010858, 30.424876];
+const T_MAX = 32;
+const ZSTEPS = 1600;
 
-/** ζ(½ + it) for t ∈ [0, 32] traced in 3D (Re, Im, t), plus the formula in stars. */
-export function riemann(count: number, rng: Rng): Formation {
+let zetaCache: V3[] | null = null;
+function zetaCurve(): V3[] {
+  if (!zetaCache) {
+    zetaCache = [];
+    for (let i = 0; i <= ZSTEPS; i++) {
+      const t = (i / ZSTEPS) * T_MAX;
+      const [re, im] = zeta(0.5, t);
+      zetaCache.push([re, im, t]);
+    }
+  }
+  return zetaCache;
+}
+
+/** (Re ζ, Im ζ, t) → world. Large enough to fill the screen, tilted so t reads in depth. */
+function zetaPlace(re: number, im: number, t: number): V3 {
+  let p: V3 = [re * 2.8 - 2.1, im * 2.8, (t - T_MAX / 2) * 0.2];
+  p = rotY(p, 0.5);
+  p = rotX(p, 0.14);
+  return [p[0] - 0.4, p[1] + 0.5, p[2]];
+}
+
+function zetaAt(t: number): V3 {
+  const c = zetaCurve();
+  const f = Math.min(Math.max(t / T_MAX, 0), 1) * ZSTEPS;
+  const a = c[Math.floor(f)];
+  const b = c[Math.min(Math.floor(f) + 1, ZSTEPS)];
+  const w = f - Math.floor(f);
+  return zetaPlace(a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w, t);
+}
+
+/** Main field: ζ(½ + it) for t ∈ [0, 32], its zeros, and the complex plane behind. */
+export function riemannGraph(count: number, rng: Rng): Formation {
   const pos = new Float32Array(count * 3);
   const order = new Float32Array(count);
-  const [nText, nCurve, nZeros, nGrid, nDust] = budget(count, [0.3, 0.42, 0.05, 0.17]);
-
-  const text = sampleCanvas(1600, 300, (ctx) => {
-    ctx.textAlign = 'center';
-    ctx.font = `italic 92px ${FONT}`;
-    ctx.fillText('ζ(s) = Σ 1/nˢ = Π (1 − p⁻ˢ)⁻¹', 800, 95);
-    ctx.font = `italic 64px ${FONT}`;
-    ctx.fillText('ζ(ρ) = 0   ⇒   Re(ρ) = ½', 800, 220);
-  }, nText, rng);
-  placeText(text, 8.2, [0, 3.15, 0], TEXT_EYES[0], pos, order, 0, [0, 0.45]);
-
-  // the graph: x = Re ζ, y = Im ζ, z = t, tilted so the t-axis reads in depth
-  const tMax = 32;
-  const steps = 1600;
-  const curve: V3[] = [];
-  for (let i = 0; i <= steps; i++) {
-    const t = (i / steps) * tMax;
-    const [re, im] = zeta(0.5, t);
-    curve.push([re, im, t]);
-  }
-  const place = (re: number, im: number, t: number): V3 => {
-    let p: V3 = [re * 1.25 - 0.7, im * 1.25, (t - tMax / 2) * 0.16];
-    p = rotY(p, 0.62);
-    p = rotX(p, 0.18);
-    return [p[0] + 0.6, p[1] - 0.9, p[2]];
-  };
-  let i = nText;
+  const [nCurve, nZeros, nGrid, nDust] = budget(count, [0.56, 0.04, 0.2]);
+  let i = 0;
   for (let k = 0; k < nCurve; k++, i++) {
-    const f = rng() * steps;
-    const a = curve[Math.floor(f)];
-    const b = curve[Math.min(Math.floor(f) + 1, steps)];
-    const w = f - Math.floor(f);
-    put(pos, i, place(a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w, a[2] + (b[2] - a[2]) * w), 0.008, rng);
-    order[i] = 0.45 + 0.55 * (f / steps);
+    const t = rng() * T_MAX;
+    put(pos, i, zetaAt(t), 0.012, rng);
+    order[i] = 0.3 + 0.7 * (t / T_MAX);
   }
-  // the zeros: bright knots where the curve passes through the origin
   for (let k = 0; k < nZeros; k++, i++) {
     const z = ZEROS[k % ZEROS.length];
-    put(pos, i, place(0, 0, z), 0.035, rng);
-    order[i] = 0.45 + 0.55 * (z / tMax);
+    put(pos, i, zetaAt(z), 0.07, rng);
+    order[i] = 0.3 + 0.7 * (z / T_MAX);
   }
-  // the complex plane behind: axes and eccentric circles (after the reference plate)
   for (let k = 0; k < nGrid; k++, i++) {
     const roll = rng();
     let re: number, im: number;
-    if (roll < 0.25) {
-      re = -2.2 + rng() * 5.4; im = 0;
-    } else if (roll < 0.4) {
-      re = 0; im = -2.2 + rng() * 4.4;
+    if (roll < 0.2) {
+      re = -3 + rng() * 7.5; im = 0;
+    } else if (roll < 0.32) {
+      re = 0; im = -2.8 + rng() * 5.6;
     } else {
-      const ring = Math.floor(rng() * 11);
-      const r = 0.25 + ring * 0.3;
-      const cx = 1.0 + ring * 0.12;
+      const ring = Math.floor(rng() * 16);
+      const r = 0.25 + ring * 0.32;
       const a = rng() * Math.PI * 2;
-      re = cx + Math.cos(a) * r; im = Math.sin(a) * r * 0.92;
+      re = 1.0 + ring * 0.12 + Math.cos(a) * r; im = Math.sin(a) * r * 0.92;
     }
-    put(pos, i, place(re, im, 0), 0.01, rng);
-    order[i] = 0.4 + rng() * 0.2;
+    put(pos, i, zetaPlace(re, im, 0), 0.014, rng);
+    order[i] = rng() * 0.3;
   }
-  for (let k = 0; k < nDust; k++, i++) {
-    put(pos, i, [gauss(rng) * 4.5, gauss(rng) * 2.6, gauss(rng) * 3], 0, rng);
-    order[i] = rng();
-  }
+  fieldDust(pos, order, i, nDust, rng);
   return { pos, order };
+}
+
+// The developer's stack, skewered on the zeta spiral like beads.
+// SQL has no single brand mark, so it gets a plain database glyph.
+const DB_ICON =
+  'M12 2C7.6 2 4 3.3 4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5c0-1.7-3.6-3-8-3zm0 2c3.3 0 5.6.8 6 1-.4.2-2.7 1-6 1S6.4 5.2 6 5c.4-.2 2.7-1 6-1zM6 7.6C7.6 8.5 9.7 9 12 9s4.4-.5 6-1.4V12c-.4.3-2.7 1-6 1s-5.6-.7-6-1V7.6zm0 7c1.6.9 3.7 1.4 6 1.4s4.4-.5 6-1.4V19c-.4.3-2.7 1-6 1s-5.6-.7-6-1v-4.4z';
+
+export const STACK = [
+  { name: 'Java', path: siOpenjdk.path },
+  { name: 'Python', path: siPython.path },
+  { name: 'SQL', path: DB_ICON },
+  { name: 'Spring Boot', path: siSpringboot.path },
+  { name: 'FastAPI', path: siFastapi.path },
+  { name: 'Redis', path: siRedis.path },
+  { name: 'Hugging Face', path: siHuggingface.path },
+];
+
+/** Projects a world point to normalised screen coords for an equation scene camera
+ *  (fov 50°, 16:10 desktop frame). */
+function toScreen(k: number, p: V3): [number, number] {
+  const { eye, target } = EQ_CAMERA[k];
+  const f = norm(sub(target, eye));
+  const r = norm([-f[2], 0, f[0]]);
+  const u: V3 = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  const d = sub(p, eye);
+  const z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
+  const t = Math.tan((25 * Math.PI) / 180);
+  return [(d[0] * r[0] + d[1] * r[1] + d[2] * r[2]) / (z * t * 1.6), (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / (z * t)];
+}
+
+/** Picks where on the spiral to skewer each icon: on screen, clear of the formula,
+ *  the star menu and the description card, spread as far apart as possible
+ *  (greedy farthest-point), returned in increasing t. */
+function iconStops(n: number, avoid: V3): number[] {
+  const [fx, fy] = toScreen(0, avoid);
+  const cand: { t: number; q: [number, number] }[] = [];
+  for (let t = 1; t <= 31.6; t += 0.1) {
+    const q = toScreen(0, zetaAt(t));
+    if (Math.abs(q[0]) > 0.84 || q[1] > 0.5 || q[1] < -0.78) continue; // frame + star menu
+    if (q[0] < -0.18 && q[1] < -0.1) continue; // description card
+    if (Math.abs(q[1] - fy) < 0.24 && Math.abs(q[0] - fx) < 0.48) continue; // formula
+    cand.push({ t, q });
+  }
+  const d2 = (a: [number, number], b: [number, number]) => ((a[0] - b[0]) * 1.6) ** 2 + (a[1] - b[1]) ** 2;
+  const chosen = [cand.reduce((best, c) => (d2(c.q, [fx, fy]) > d2(best.q, [fx, fy]) ? c : best))];
+  while (chosen.length < n && chosen.length < cand.length) {
+    let best = cand[0], bestD = -1;
+    for (const c of cand) {
+      const d = Math.min(...chosen.map((q) => d2(c.q, q.q)));
+      if (d > bestD) { bestD = d; best = c; }
+    }
+    chosen.push(best);
+  }
+  return chosen.map((c) => c.t).sort((a, b) => a - b);
+}
+
+function riemannInk(ink: Ink, from: number, count: number, rng: Rng) {
+  const [nText, nIcons] = budget(count, [0.46]);
+  const text = sampleCanvas(1600, 300, (ctx) => {
+    ctx.textAlign = 'center';
+    ctx.font = `italic 96px ${FONT}`;
+    ctx.fillText('ζ(s) = Σ 1/nˢ = Π (1 − p⁻ˢ)⁻¹', 800, 95);
+    ctx.font = `italic 66px ${FONT}`;
+    ctx.fillText('ζ(ρ) = 0   ⇒   Re(ρ) = ½', 800, 222);
+  }, nText, rng);
+  const front = inFront(0, [-0.3, -0.5, 0]);
+  placeSample(text, 6.4, front, toEye(0, front), ink, from, 2, writing(0, 0.35));
+  const stops = iconStops(STACK.length, front);
+
+  // icons sit on the curve, faces turned between the viewer and the curve's tangent
+  let i = from + nText;
+  const per = Math.floor(nIcons / STACK.length);
+  STACK.forEach((icon, k) => {
+    const n = k === STACK.length - 1 ? nIcons - per * (STACK.length - 1) : per;
+    const nRing = Math.floor(n * 0.22);
+    const t = stops[k];
+    const c = zetaAt(t);
+    const tan = norm(sub(zetaAt(t + 0.05), zetaAt(t - 0.05)));
+    const face = norm(add(scale(norm(toEye(0, c)), 0.85), scale(tan, 0.15)));
+    const glyph = sampleCanvas(220, 220, (ctx) => {
+      ctx.translate(14, 14);
+      ctx.scale(8, 8);
+      ctx.fill(new Path2D(icon.path));
+    }, n - nRing, rng, 0.55);
+    const when = 0.3 + 0.7 * (t / T_MAX);
+    placeSample(glyph, 1.3, c, face, ink, i, 2, () => when + rng() * 0.04);
+    i += n - nRing;
+    // a bead ring around the icon, so it reads as threaded onto the curve
+    const { r, up } = planeBasis(face);
+    for (let q = 0; q < nRing; q++, i++) {
+      const a = rng() * Math.PI * 2;
+      const rad = 0.92 + gauss(rng) * 0.01;
+      ink.pos.set(add(c, add(scale(r, Math.cos(a) * rad), scale(up, Math.sin(a) * rad))), i * 3);
+      ink.order[i] = when;
+      ink.scene[i] = 2;
+    }
+  });
 }
 
 // --------------------------------------------- 04 · BLACK–SCHOLES ----
 
-/** The derivation written in stars above the call-price surface C(S, τ). */
-export function blackScholes(count: number, rng: Rng): Formation {
+const BS = { K: 100, r: 0.03, sigma: 0.28 };
+function bsPlace(S: number, tau: number): V3 {
+  const C = bsCall(S, BS.K, BS.r, BS.sigma, tau);
+  let p: V3 = [((S - 100) / 45) * 5.4, (C / 48) * 4.6, (tau - 0.5) * 6.4];
+  p = rotY(p, -0.6);
+  p = rotX(p, 0.62); // tip the long-dated edge up so the surface faces the viewer
+  return [p[0] - 0.2, p[1] - 2.0, p[2]];
+}
+
+/** Main field: the call-price surface C(S, τ) and the payoff at expiry. */
+export function blackScholesGraph(count: number, rng: Rng): Formation {
   const pos = new Float32Array(count * 3);
   const order = new Float32Array(count);
-  const [nText, nSurf, nPayoff, nDust] = budget(count, [0.38, 0.48, 0.07]);
+  const [nSurf, nPayoff, nDust] = budget(count, [0.72, 0.08]);
+  let i = 0;
+  for (let k = 0; k < nSurf; k++, i++) {
+    const roll = rng();
+    let S: number, tau: number;
+    if (roll < 0.4) {
+      S = 55 + rng() * 90; tau = Math.floor(rng() * 17) / 16;
+    } else if (roll < 0.8) {
+      S = 55 + (Math.floor(rng() * 21) / 20) * 90; tau = rng();
+    } else {
+      S = 55 + rng() * 90; tau = rng();
+    }
+    put(pos, i, bsPlace(S, Math.max(tau, 0.002)), roll < 0.8 ? 0.008 : 0.03, rng);
+    order[i] = 0.35 + 0.65 * tau;
+  }
+  for (let k = 0; k < nPayoff; k++, i++) {
+    put(pos, i, bsPlace(55 + rng() * 90, 0), 0.012, rng);
+    order[i] = 0.35;
+  }
+  fieldDust(pos, order, i, nDust, rng);
+  return { pos, order };
+}
 
+function blackScholesInk(ink: Ink, from: number, count: number, rng: Rng) {
   const text = sampleCanvas(1600, 520, (ctx) => {
     ctx.textAlign = 'center';
     const rows: [string, number][] = [
@@ -207,111 +377,93 @@ export function blackScholes(count: number, rng: Rng): Formation {
       ctx.fillText(s, 800, y);
       y += size * 1.75;
     }
-  }, nText, rng);
-  placeText(text, 8.4, [0, 2.65, 0], TEXT_EYES[1], pos, order, 0, [0, 0.5]);
-
-  const K = 100, r = 0.03, sigma = 0.28;
-  const place = (S: number, tau: number): V3 => {
-    const C = bsCall(S, K, r, sigma, tau);
-    let p: V3 = [((S - 100) / 45) * 3.3, (C / 48) * 3.4, (tau - 0.5) * 4.0];
-    p = rotY(p, -0.6);
-    p = rotX(p, 0.62); // tip the far (long-dated) edge up so the surface faces the viewer
-    return [p[0] - 0.2, p[1] - 1.5, p[2]];
-  };
-  let i = nText;
-  for (let k = 0; k < nSurf; k++, i++) {
-    const roll = rng();
-    let S: number, tau: number;
-    if (roll < 0.4) {
-      S = 55 + rng() * 90; tau = Math.floor(rng() * 13) / 12;
-    } else if (roll < 0.8) {
-      S = 55 + (Math.floor(rng() * 16) / 15) * 90; tau = rng();
-    } else {
-      S = 55 + rng() * 90; tau = rng();
-    }
-    put(pos, i, place(S, Math.max(tau, 0.002)), roll < 0.8 ? 0.006 : 0.02, rng);
-    order[i] = 0.5 + 0.5 * tau;
-  }
-  // the payoff max(S − K, 0) at expiry, drawn bright
-  for (let k = 0; k < nPayoff; k++, i++) {
-    const S = 55 + rng() * 90;
-    put(pos, i, place(S, 0), 0.01, rng);
-    order[i] = 0.5;
-  }
-  for (let k = 0; k < nDust; k++, i++) {
-    put(pos, i, [gauss(rng) * 4.5, gauss(rng) * 2.6, gauss(rng) * 3], 0, rng);
-    order[i] = rng();
-  }
-  return { pos, order };
+  }, count, rng);
+  const front = inFront(1, [0, 1.3, 0]);
+  placeSample(text, 6.6, front, toEye(1, front), ink, from, 3, writing(0, 0.4));
 }
 
 // ---------------------------------------------------- 05 · HESSIAN ----
 
-/** The Hessian matrix written in stars above a saddle surface and its principal axes. */
-export function hessian(count: number, rng: Rng): Formation {
+const hessF = (x: number, y: number) => 0.13 * (x * x - y * y) + 0.06 * Math.sin(x * 0.9) * Math.cos(y * 0.8);
+function hessPlace(x: number, y: number, lift = 0): V3 {
+  let p: V3 = [x, hessF(x, y) + lift, y];
+  p = rotY(p, 0.7);
+  return [p[0] + 0.4, p[1] - 1.6, p[2]];
+}
+
+/** Main field: a saddle surface with its principal curvature axes at x₀. */
+export function hessianGraph(count: number, rng: Rng): Formation {
   const pos = new Float32Array(count * 3);
   const order = new Float32Array(count);
-  const [nText, nSurf, nAxes, nDust] = budget(count, [0.38, 0.46, 0.09]);
-
-  const text = sampleCanvas(1600, 560, (ctx) => {
-    ctx.textAlign = 'center';
-    ctx.font = `italic 50px ${FONT}`;
-    ctx.fillText('hᵢⱼ = ∂²f / ∂xⱼ∂xᵢ (x₀)', 800, 40);
-    ctx.font = `italic 64px ${FONT}`;
-    ctx.fillText('H f(x₀) =', 250, 330);
-    const cols = [560, 830, 1060, 1300];
-    const rowsY = [160, 270, 375, 480];
-    const cells = [
-      ['∂²f/∂x₁²', '∂²f/∂x₂∂x₁', '…', '∂²f/∂xₙ∂x₁'],
-      ['∂²f/∂x₁∂x₂', '∂²f/∂x₂²', '…', '∂²f/∂xₙ∂x₂'],
-      ['⋮', '', '', '⋮'],
-      ['∂²f/∂x₁∂xₙ', '…', '…', '∂²f/∂xₙ²'],
-    ];
-    ctx.font = `italic 50px ${FONT}`;
-    cells.forEach((row, r) => row.forEach((c, k) => c && ctx.fillText(c, cols[k], rowsY[r])));
-    // matrix brackets
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.ellipse(470, 320, 46, 210, 0, Math.PI * 0.62, Math.PI * 1.38);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(1390, 320, 46, 210, 0, -Math.PI * 0.38, Math.PI * 0.38);
-    ctx.stroke();
-  }, nText, rng);
-  placeText(text, 8.4, [0, 3.0, 0], TEXT_EYES[2], pos, order, 0, [0, 0.5]);
-
-  const f = (x: number, y: number) => 0.2 * (x * x - y * y) + 0.05 * Math.sin(x * 1.3) * Math.cos(y * 1.1);
-  const place = (x: number, y: number, lift = 0): V3 => {
-    let p: V3 = [x, f(x, y) + lift, y];
-    p = rotY(p, 0.7);
-    return [p[0] + 0.4, p[1] - 1.3, p[2]];
-  };
-  const R = 2.7;
-  let i = nText;
+  const [nSurf, nAxes, nDust] = budget(count, [0.72, 0.1]);
+  const R = 4.4;
+  let i = 0;
   for (let k = 0; k < nSurf; k++, i++) {
     const roll = rng();
     let x: number, y: number;
     if (roll < 0.42) {
-      x = -R + rng() * 2 * R; y = -R + (Math.floor(rng() * 15) / 14) * 2 * R;
+      x = -R + rng() * 2 * R; y = -R + (Math.floor(rng() * 21) / 20) * 2 * R;
     } else if (roll < 0.84) {
-      x = -R + (Math.floor(rng() * 15) / 14) * 2 * R; y = -R + rng() * 2 * R;
+      x = -R + (Math.floor(rng() * 21) / 20) * 2 * R; y = -R + rng() * 2 * R;
     } else {
       x = -R + rng() * 2 * R; y = -R + rng() * 2 * R;
     }
-    put(pos, i, place(x, y), roll < 0.84 ? 0.006 : 0.02, rng);
-    order[i] = 0.5 + 0.5 * (Math.hypot(x, y) / (R * 1.42));
+    put(pos, i, hessPlace(x, y), roll < 0.84 ? 0.008 : 0.03, rng);
+    order[i] = 0.35 + 0.65 * (Math.hypot(x, y) / (R * 1.42));
   }
-  // principal curvature directions at x₀: eigenvectors of H (up along x, down along y)
   for (let k = 0; k < nAxes; k++, i++) {
     const s = (rng() * 2 - 1) * R;
     const roll = rng();
-    const p = roll < 0.42 ? place(s, 0, 0.02) : roll < 0.84 ? place(0, s, 0.02) : place(gauss(rng) * 0.08, gauss(rng) * 0.08);
-    put(pos, i, p, 0.006, rng);
-    order[i] = 0.5 + 0.5 * Math.abs(s) / R;
+    const p = roll < 0.42 ? hessPlace(s, 0, 0.02) : roll < 0.84 ? hessPlace(0, s, 0.02) : hessPlace(gauss(rng) * 0.1, gauss(rng) * 0.1);
+    put(pos, i, p, 0.008, rng);
+    order[i] = 0.35 + 0.65 * Math.abs(s) / R;
   }
-  for (let k = 0; k < nDust; k++, i++) {
-    put(pos, i, [gauss(rng) * 4.5, gauss(rng) * 2.6, gauss(rng) * 3], 0, rng);
-    order[i] = rng();
-  }
+  fieldDust(pos, order, i, nDust, rng);
   return { pos, order };
+}
+
+function hessianInk(ink: Ink, from: number, count: number, rng: Rng) {
+  // the full 4×4 Hessian, every entry written out
+  const text = sampleCanvas(1700, 600, (ctx) => {
+    ctx.textAlign = 'center';
+    ctx.font = `italic 50px ${FONT}`;
+    ctx.fillText('hᵢⱼ = ∂²f / ∂xⱼ∂xᵢ (x₀)', 850, 40);
+    ctx.font = `italic 64px ${FONT}`;
+    ctx.fillText('H f(x₀) =', 200, 345);
+    const subs = ['₁', '₂', '₃', '₄'];
+    const cols = [580, 850, 1120, 1390];
+    const rowsY = [165, 285, 405, 525];
+    ctx.font = `italic 42px ${FONT}`;
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        const s = r === c ? `∂²f/∂x${subs[r]}²` : `∂²f/∂x${subs[c]}∂x${subs[r]}`;
+        ctx.fillText(s, cols[c], rowsY[r]);
+      }
+    }
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.ellipse(445, 345, 48, 230, 0, Math.PI * 0.62, Math.PI * 1.38);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(1525, 345, 48, 230, 0, -Math.PI * 0.38, Math.PI * 0.38);
+    ctx.stroke();
+  }, count, rng);
+  const front = inFront(2, [0, 1.2, 0]);
+  placeSample(text, 6.8, front, toEye(2, front), ink, from, 4, writing(0, 0.4));
+}
+
+// --------------------------------------------------------------- ink ----
+
+/** All formula and icon stars for scenes 03–05 in one buffer. */
+export function equationInk(count: number, rng: Rng): Ink {
+  const ink: Ink = {
+    pos: new Float32Array(count * 3),
+    order: new Float32Array(count),
+    scene: new Float32Array(count),
+  };
+  const [a, b, c] = budget(count, [0.44, 0.26]);
+  riemannInk(ink, 0, a, rng);
+  blackScholesInk(ink, a, b, rng);
+  hessianInk(ink, a + b, c, rng);
+  return ink;
 }

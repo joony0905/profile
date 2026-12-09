@@ -23,6 +23,13 @@ function gauss(rng: Rng): number {
 
 const TAU = Math.PI * 2;
 
+/** A deep star field that fills the frame around a formation. */
+function field(rng: Rng, out: Float32Array, i: number, sx = 22, sy = 13, sz = 12) {
+  out[i * 3] = (rng() - 0.5) * sx;
+  out[i * 3 + 1] = (rng() - 0.5) * sy;
+  out[i * 3 + 2] = (rng() - 0.5) * sz;
+}
+
 /** 01 · SIGNAL — a twisted, broken ribbon ring wrapped in a dust halo. */
 export function ribbonRing(count: number, rng: Rng): Float32Array {
   const out = new Float32Array(count * 3);
@@ -30,6 +37,10 @@ export function ribbonRing(count: number, rng: Rng): Float32Array {
   const segments = 3;
   const gap = 0.09; // fraction of each segment left empty
   for (let i = 0; i < count; i++) {
+    if (rng() < 0.16) {
+      field(rng, out, i, 20, 10, 20);
+      continue;
+    }
     const onRibbon = rng() < 0.55;
     let u = rng() * TAU;
     let x: number, y: number, z: number;
@@ -54,7 +65,7 @@ export function ribbonRing(count: number, rng: Rng): Float32Array {
       x += gauss(rng) * 0.006;
       y += gauss(rng) * 0.006;
     } else {
-      const R = 2.2 + gauss(rng) * 0.42;
+      const R = 2.2 + gauss(rng) * 0.6;
       x = Math.cos(u) * R;
       z = Math.sin(u) * R;
       y = gauss(rng) * 0.32 + 0.35 * Math.sin(2 * u);
@@ -70,7 +81,7 @@ export function ribbonRing(count: number, rng: Rng): Float32Array {
 export function vortex(count: number, rng: Rng): Float32Array {
   const out = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
-    const r = 0.6 + Math.pow(rng(), 0.6) * 5.2;
+    const r = 0.6 + Math.pow(rng(), 0.6) * 6.4;
     const a = rng() * TAU;
     out[i * 3] = Math.cos(a) * r;
     out[i * 3 + 1] = gauss(rng) * (0.15 + r * 0.06);
@@ -83,24 +94,28 @@ export function vortex(count: number, rng: Rng): Float32Array {
 export function galaxy(count: number, rng: Rng): Float32Array {
   const out = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
+    if (rng() < 0.14) {
+      field(rng, out, i, 26, 12, 22);
+      continue;
+    }
     const a = rng() * TAU;
     let r: number, y: number;
     const roll = rng();
     if (roll < 0.72) {
-      r = 3.0 + gauss(rng) * 0.75;
-      y = gauss(rng) * 0.38;
+      r = 4.4 + gauss(rng) * 1.1;
+      y = gauss(rng) * 0.5;
     } else if (roll < 0.92) {
       // two faint spiral arms
       const arm = rng() < 0.5 ? 0 : Math.PI;
       const t = rng();
-      r = 1.2 + t * 4.6;
+      r = 1.6 + t * 6.8;
       const ang = arm + t * 4.2;
       out[i * 3] = Math.cos(ang) * r + gauss(rng) * 0.05;
       out[i * 3 + 1] = gauss(rng) * 0.05;
       out[i * 3 + 2] = Math.sin(ang) * r + gauss(rng) * 0.05;
       continue;
     } else {
-      r = Math.abs(gauss(rng)) * 1.1;
+      r = Math.abs(gauss(rng)) * 1.6;
       y = gauss(rng) * 0.3;
     }
     out[i * 3] = Math.cos(a) * r;

@@ -8,7 +8,8 @@ import {
   vortex,
   galaxy,
 } from '../three/shapes';
-import { riemann, blackScholes, hessian } from '../three/equations';
+import { riemannGraph, blackScholesGraph, hessianGraph, equationInk } from '../three/equations';
+import { inkVertex, inkFragment } from '../three/shaders';
 import {
   pointsVertex,
   pointsFragment,
@@ -30,6 +31,8 @@ function detectTier(): Tier {
 }
 
 const COUNTS: Record<Tier, number> = { high: 60000, mid: 30000, low: 14000 };
+// formula and icon stars (scenes 03-05) get their own, denser layer
+const INK: Record<Tier, number> = { high: 70000, mid: 42000, low: 26000 };
 const COLOR_A = new THREE.Color('#5b8dff');
 const COLOR_B = new THREE.Color('#e8eeff');
 
@@ -48,9 +51,9 @@ function buildFormations(count: number) {
   const rng = mulberry32(905);
   const p0 = ribbonRing(count, rng);
   const p1 = vortex(count, rng);
-  const z = riemann(count, rng);
-  const b = blackScholes(count, rng);
-  const h = hessian(count, rng);
+  const z = riemannGraph(count, rng);
+  const b = blackScholesGraph(count, rng);
+  const h = hessianGraph(count, rng);
   const p2 = z.pos, p3 = b.pos, p4 = h.pos;
   // writing order per equation scene, packed as vec3 (03, 04, 05)
   const order = new Float32Array(count * 3);
@@ -233,6 +236,44 @@ function Stars({ count }: { count: number }) {
   return <points ref={ref} geometry={geo} material={mat} />;
 }
 
+/** Formula and icon stars: small, sharp, and only alive in their own scene. */
+function InkLayer({ tier }: { tier: Tier }) {
+  const { gl } = useThree();
+  const { geo, mat } = useMemo(() => {
+    const rng = mulberry32(2026);
+    const ink = equationInk(INK[tier], rng);
+    const n = ink.order.length;
+    const seed = new Float32Array(n * 3);
+    for (let i = 0; i < seed.length; i++) seed[i] = rng();
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(ink.pos, 3));
+    g.setAttribute('aOrder', new THREE.BufferAttribute(ink.order, 1));
+    g.setAttribute('aScene', new THREE.BufferAttribute(ink.scene, 1));
+    g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 3));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 20);
+    const m = new THREE.ShaderMaterial({
+      vertexShader: inkVertex,
+      fragmentShader: inkFragment,
+      uniforms: {
+        uMorph: { value: 0 },
+        uTime: { value: 0 },
+        uSize: { value: tier === 'low' ? 15 : 12 },
+        uPixelRatio: { value: Math.min(gl.getPixelRatio(), 2) },
+      },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    return { geo: g, mat: m };
+  }, [tier, gl]);
+  useEffect(() => () => { geo.dispose(); mat.dispose(); }, [geo, mat]);
+  useFrame((_, dt) => {
+    mat.uniforms.uMorph.value = scroll.morph;
+    mat.uniforms.uTime.value += Math.min(dt, 0.05);
+  });
+  return <points geometry={geo} material={mat} frustumCulled={false} />;
+}
+
 /** Soft coloured gas clouds that swell during the deep-space chapters (03-05). */
 function Nebula() {
   const group = useRef<THREE.Group>(null);
@@ -349,6 +390,7 @@ export default function Scene({ stars = [] }: { stars?: StarSpec[] }) {
       <Nebula />
       <BigStars stars={stars} getMorph={() => scroll.morph} />
       <Particles tier={tier} />
+      <InkLayer tier={tier} />
       {tier !== 'low' ? (
         <EffectComposer multisampling={0}>
           <Bloom mipmapBlur intensity={0.85} luminanceThreshold={0.05} luminanceSmoothing={0.4} radius={0.7} />

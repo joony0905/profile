@@ -1,4 +1,5 @@
 // Scroll → chapter timeline. Pure functions so they are easy to tune.
+import { EQ_CAMERA } from './equations';
 
 export const CHAPTERS = 6; // ring, vortex, nodes, nonlinear, graph, galaxy
 
@@ -19,17 +20,17 @@ type V3 = [number, number, number];
 export const CAMERA_KEYS: V3[] = [
   [0, 4.6, 4.4], // 01 signal ring, oblique like the reference
   [0, 7.2, 2.2], // 02 vortex from above
-  [2.2, 1.6, 10.5], // 03 riemann zeta
-  [-2.2, 1.8, 10.5], // 04 black-scholes
-  [2.0, 2.2, 10.5], // 05 hessian
-  [0, 3.0, 8.6], // 06 galaxy wide
+  EQ_CAMERA[0].eye, // 03 riemann zeta
+  EQ_CAMERA[1].eye, // 04 black-scholes
+  EQ_CAMERA[2].eye, // 05 hessian
+  [0, 3.4, 9.4], // 06 galaxy wide
 ];
 export const TARGET_KEYS: V3[] = [
   [0, 0, 0],
   [0, 0, 0],
-  [0, 0.9, 0],
-  [0, 0.7, 0],
-  [0, 0.8, 0],
+  EQ_CAMERA[0].target,
+  EQ_CAMERA[1].target,
+  EQ_CAMERA[2].target,
   [0, 0, 0],
 ];
 
