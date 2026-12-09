@@ -71,21 +71,39 @@ uniform float uSize;
 uniform float uPixelRatio;
 varying float vAlpha;
 varying float vTint;
+varying float vSpark;
+varying vec3 vIri;
+varying float vIriMix;
+
+// cosine palette: cyan → periwinkle → lavender → pale rose, a thin-film shimmer
+vec3 iridescent(float t) {
+  return vec3(0.64, 0.72, 0.96) + vec3(0.30, 0.24, 0.10) * cos(6.28318 * (t + vec3(0.55, 0.38, 0.18)));
+}
 
 void main() {
   vec3 p = formationAt(uMorph, uTime);
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
 
-  // NONLINEAR chapter: the attractor is drawn on along its trajectory
+  // NONLINEAR chapter: the attractors are drawn on along their trajectories
   float w3 = clamp(1.0 - abs(uMorph - 3.0), 0.0, 1.0);
   float reveal = clamp((uMorph - 2.35) / 0.65, 0.0, 1.0);
   float drawn = mix(1.0, mix(0.08, 1.0, step(aOrder, reveal)), w3);
 
-  float twinkle = 0.75 + 0.25 * sin(uTime * (1.5 + aRand.y * 3.0) + aRand.x * 40.0);
-  vAlpha = drawn * twinkle * (0.35 + 0.65 * aRand.z);
+  float twinkle = 0.7 + 0.3 * sin(uTime * (1.5 + aRand.y * 3.0) + aRand.x * 40.0);
+  float depth = smoothstep(26.0, 6.0, -mv.z);
+  vAlpha = drawn * twinkle * (0.35 + 0.65 * aRand.z) * (0.45 + 0.55 * depth);
   vTint = aRand.y;
-  gl_PointSize = uSize * uPixelRatio * (0.55 + aRand.z * 0.9) / -mv.z;
+
+  // chapters 03-05 (data nodes, nonlinear, knowledge graph) take on an iridescent shimmer
+  float deep = clamp(1.0 - abs(uMorph - 3.0) / 1.6, 0.0, 1.0);
+  vIriMix = deep * (0.35 + 0.5 * aRand.x);
+  vIri = iridescent(aRand.x * 0.6 + length(p) * 0.09 + uTime * 0.025);
+
+  // a rare few become bright four-point stars
+  vSpark = step(0.993, aRand.z) * (0.4 + 0.6 * deep);
+  float size = uSize * uPixelRatio * (0.55 + aRand.z * 0.9) / -mv.z;
+  gl_PointSize = size * (1.0 + vSpark * 5.0);
 }
 `;
 
@@ -94,12 +112,27 @@ uniform vec3 uColorA;
 uniform vec3 uColorB;
 varying float vAlpha;
 varying float vTint;
+varying float vSpark;
+varying vec3 vIri;
+varying float vIriMix;
 void main() {
   vec2 c = gl_PointCoord - 0.5;
   float d = length(c);
-  float a = smoothstep(0.5, 0.0, d);
-  a *= a;
   vec3 col = mix(uColorA, uColorB, smoothstep(0.35, 1.0, vTint));
+  col = mix(col, vIri, vIriMix);
+  float a;
+  if (vSpark > 0.0) {
+    // core + diffraction spikes
+    float core = exp(-d * d * 260.0);
+    float spikes = exp(-abs(c.x) * 70.0) * exp(-abs(c.y) * 5.5) + exp(-abs(c.y) * 70.0) * exp(-abs(c.x) * 5.5);
+    float halo = exp(-d * 9.0) * 0.25;
+    a = (core + spikes * 0.8 + halo) * vSpark;
+    col = mix(col, vec3(1.0), 0.45);
+    gl_FragColor = vec4(col, a * clamp(vAlpha * 1.6, 0.0, 1.0));
+    return;
+  }
+  a = smoothstep(0.5, 0.0, d);
+  a *= a;
   gl_FragColor = vec4(col, a * vAlpha);
 }
 `;

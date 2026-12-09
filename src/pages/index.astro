@@ -1,15 +1,11 @@
 ---
 import '../styles/global.css';
 import Scene from '../components/Scene.tsx';
+import { toc } from '../data/toc';
 
-// Previz only: chapter labels follow the reference film. Real copy & UI come after review.
-const chapters = [
-  { index: '01', label: 'Market Signal' },
-  { index: '02', label: 'Price in Motion' },
-  { index: '03', label: 'Data Nodes' },
-  { index: '04', label: 'Nonlinear Systems' },
-  { index: '05', label: 'Knowledge Graph' },
-];
+const path = toc.map((t) => `${t.pos[0]},${t.pos[1]}`).join(' ');
+// phones: the constellation folds into the top band, above the cards
+const pathNarrow = toc.map((t) => `${t.pos[0]},${(t.pos[1] * 0.32 + 4).toFixed(2)}`).join(' ');
 ---
 <!doctype html>
 <html lang="ko">
@@ -33,33 +29,57 @@ const chapters = [
       <Scene client:only="react" />
     </div>
 
-    {chapters.map((c, i) => (
-      <div class="chapter" data-chapter={i}>
-        <span class="index">{c.index}</span>
-        <span class="label">{c.label}</span>
-      </div>
-    ))}
-    <div class="chapter finale" data-chapter="5">
+    <!-- big stars: the table of contents, drawn as a constellation -->
+    <nav class="constellation" aria-label="목차">
+      <svg class="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <polyline class="wide" points={path} />
+        <polyline class="narrow" points={pathNarrow} />
+      </svg>
+      {toc.map((t, i) => (
+        <button
+          class="bigstar"
+          type="button"
+          data-go={i}
+          style={`--x:${t.pos[0]};--y:${t.pos[1]};--d:${(i * 0.7).toFixed(1)}s`}
+          aria-label={`${t.star} 로 이동`}
+        >
+          <i aria-hidden="true"></i>
+          <span>{t.star}</span>
+        </button>
+      ))}
+    </nav>
+
+    <div class="chapter finale" data-chapter="5" aria-hidden="true">
       <h1>Dear Fintech.</h1>
       <p class="label">Finance<span>/</span>AI<span>/</span>Culture</p>
     </div>
 
-    <nav class="rail" aria-hidden="true">
-      {[0, 1, 2, 3, 4, 5].map(() => <i />)}
-    </nav>
-    <div class="hint" id="hint">SCROLL</div>
+    {toc.map((t, i) => (
+      <article class="card" data-card={i} aria-labelledby={`card-${t.id}`}>
+        <span class="index">{String(i + 1).padStart(2, '0')} · {t.scene}</span>
+        <h2 id={`card-${t.id}`}>{t.title}</h2>
+        {t.lines.map((l) => <p>{l}</p>)}
+        {t.chips && <ul class="chips">{t.chips.map((c) => <li>{c}</li>)}</ul>}
+        {t.links.map((l) => (
+          <a href={l.href} target="_blank" rel="noopener noreferrer">{l.label}<b aria-hidden="true">↗</b></a>
+        ))}
+      </article>
+    ))}
+
+    <div class="hint" id="hint">SCROLL · 또는 큰 별을 눌러 이동</div>
 
     <main class="track">
-      {[0, 1, 2, 3, 4, 5].map(() => <section />)}
+      {toc.map(() => <section />)}
     </main>
 
     <script>
       import Lenis from 'lenis';
 
       const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let lenis: Lenis | null = null;
       if (!reduce) {
-        const lenis = new Lenis({ lerp: 0.08, wheelMultiplier: 0.9 });
-        const raf = (t: number) => { lenis.raf(t); requestAnimationFrame(raf); };
+        lenis = new Lenis({ lerp: 0.08, wheelMultiplier: 0.9 });
+        const raf = (t: number) => { lenis!.raf(t); requestAnimationFrame(raf); };
         requestAnimationFrame(raf);
       }
 
@@ -74,23 +94,46 @@ const chapters = [
         setTimeout(() => loader.classList.add('done'), 450);
       };
       window.addEventListener('scene-ready', finish, { once: true });
-      setTimeout(finish, 8000); // never trap the visitor behind the loader
+      setTimeout(finish, 8000);
 
-      // chapter labels fade with the morph value the scene publishes every frame
-      const labels = Array.from(document.querySelectorAll<HTMLElement>('[data-chapter]'));
-      const dots = Array.from(document.querySelectorAll<HTMLElement>('.rail i'));
+      // big star → glide to its scene; the particle morph plays along the way
+      const scenes = document.querySelectorAll('.track section').length;
+      const yFor = (k: number) => ((document.documentElement.scrollHeight - innerHeight) * k) / (scenes - 1);
+      document.querySelectorAll<HTMLButtonElement>('.bigstar').forEach((b) => {
+        b.addEventListener('click', () => {
+          const k = Number(b.dataset.go);
+          if (lenis) {
+            const dist = Math.abs(yFor(k) - window.scrollY) / innerHeight;
+            lenis.scrollTo(yFor(k), {
+              duration: Math.min(1.6 + dist * 0.45, 4.2),
+              easing: (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
+              onComplete: () => document.querySelector<HTMLElement>(`[data-card="${k}"] a, [data-card="${k}"] h2`)?.focus({ preventScroll: true }),
+            });
+          } else {
+            window.scrollTo(0, yFor(k));
+          }
+        });
+      });
+
+      // cards, finale and stars follow the morph value the scene publishes each frame
+      const cards = Array.from(document.querySelectorAll<HTMLElement>('[data-card]'));
+      const stars = Array.from(document.querySelectorAll<HTMLElement>('.bigstar'));
+      const finale = document.querySelector<HTMLElement>('.finale')!;
       const hint = document.getElementById('hint')!;
+      cards.forEach((c) => c.querySelector('h2')?.setAttribute('tabindex', '-1'));
       window.addEventListener('morph', (e) => {
         const m = (e as CustomEvent<number>).detail;
-        labels.forEach((el) => {
-          const k = Number(el.dataset.chapter);
-          const d = Math.abs(m - k);
-          const o = Math.max(0, 1 - d * 3.2);
+        cards.forEach((el, k) => {
+          const o = Math.max(0, 1 - Math.abs(m - k) * 3.2);
           el.style.opacity = o.toFixed(3);
-          if (!el.classList.contains('finale')) el.style.transform = `translateY(${((m - k) * 24).toFixed(1)}px)`;
+          el.style.transform = `translateY(${((m - k) * 30).toFixed(1)}px)`;
+          const live = o > 0.5;
+          el.classList.toggle('live', live);
+          el.inert = !live;
         });
+        finale.style.opacity = Math.max(0, 1 - Math.abs(m - 5) * 3.2).toFixed(3);
         const active = Math.round(m);
-        dots.forEach((d, i) => d.classList.toggle('on', i === active));
+        stars.forEach((s, i) => s.classList.toggle('on', i === active));
         hint.style.opacity = m > 0.15 ? '0' : '0.7';
       });
     </script>

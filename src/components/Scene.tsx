@@ -30,7 +30,7 @@ function detectTier(): Tier {
   return 'high';
 }
 
-const COUNTS: Record<Tier, number> = { high: 36000, mid: 18000, low: 9000 };
+const COUNTS: Record<Tier, number> = { high: 60000, mid: 30000, low: 14000 };
 const COLOR_A = new THREE.Color('#5b8dff');
 const COLOR_B = new THREE.Color('#e8eeff');
 
@@ -108,7 +108,7 @@ function Particles({ tier }: { tier: Tier }) {
   const { gl } = useThree();
   const formations = useMemo(() => buildFormations(COUNTS[tier]), [tier]);
   const pGeo = useMemo(() => pointsGeometry(formations), [formations]);
-  const lGeo = useMemo(() => linesGeometry(formations, tier === 'low' ? 3 : 4), [formations, tier]);
+  const lGeo = useMemo(() => linesGeometry(formations, tier === 'low' ? 4 : 5), [formations, tier]);
 
   const shared = useMemo(
     () => ({
@@ -127,7 +127,7 @@ function Particles({ tier }: { tier: Tier }) {
         fragmentShader: pointsFragment,
         uniforms: {
           ...shared,
-          uSize: { value: tier === 'low' ? 34 : 26 },
+          uSize: { value: tier === 'low' ? 40 : 24 },
           uPixelRatio: { value: Math.min(gl.getPixelRatio(), 2) },
         },
         transparent: true,
@@ -226,6 +226,62 @@ function Stars({ count }: { count: number }) {
   return <points ref={ref} geometry={geo} material={mat} />;
 }
 
+/** Soft coloured gas clouds that swell during the deep-space chapters (03-05). */
+function Nebula() {
+  const group = useRef<THREE.Group>(null);
+  const { sprites, materials } = useMemo(() => {
+    const size = 128;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = size;
+    const ctx = cv.getContext('2d')!;
+    const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.35, 'rgba(255,255,255,0.35)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    const tex = new THREE.CanvasTexture(cv);
+    const palette = ['#2a4dff', '#5b3dd6', '#1aa6c9', '#7a5cff', '#1d3a8a', '#b06ad9'];
+    const rng = mulberry32(7);
+    const materials: THREE.SpriteMaterial[] = [];
+    const sprites: { pos: [number, number, number]; scale: number; mat: THREE.SpriteMaterial; base: number }[] = [];
+    for (let i = 0; i < 26; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: tex,
+        color: palette[i % palette.length],
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      materials.push(mat);
+      const a = rng() * Math.PI * 2;
+      const r = 2 + rng() * 7;
+      sprites.push({
+        pos: [Math.cos(a) * r, (rng() - 0.5) * 5, Math.sin(a) * r - 1],
+        scale: 4 + rng() * 7,
+        mat,
+        base: 0.018 + rng() * 0.035,
+      });
+    }
+    return { sprites, materials };
+  }, []);
+  useEffect(() => () => materials.forEach((m) => { m.map?.dispose(); m.dispose(); }), [materials]);
+  useFrame(() => {
+    const deep = Math.max(0, 1 - Math.abs(scroll.morph - 3) / 1.6);
+    const level = 0.2 + 0.8 * deep;
+    sprites.forEach((s) => (s.mat.opacity = s.base * level));
+    if (group.current) group.current.rotation.y = scroll.morph * 0.25;
+  });
+  return (
+    <group ref={group}>
+      {sprites.map((s, i) => (
+        <sprite key={i} material={s.mat} position={s.pos} scale={[s.scale, s.scale, 1]} />
+      ))}
+    </group>
+  );
+}
+
 function CameraRig() {
   const { camera, size } = useThree();
   const target = useRef<[number, number, number]>([0, 0, 0]);
@@ -240,7 +296,9 @@ function CameraRig() {
     cameraAt(scroll.morph, target.current);
     // pull back on portrait screens so every formation fits the width
     const aspect = size.width / size.height;
-    const fit = aspect < 1.2 ? Math.pow(1.2 / aspect, 0.85) : 1;
+    const fit = aspect < 1.2 ? Math.pow(1.2 / aspect, 0.7) : 1;
+    // on portrait screens lift the formation above the description card
+    look.y = aspect < 0.9 ? -1.1 : 0;
     const [x, y, z] = target.current.map((v) => v * fit);
     const k = 1 - Math.exp(-dt * 4);
     camera.position.x += (x + scroll.mouseX * 0.6 - camera.position.x) * k;
@@ -273,6 +331,7 @@ export default function Scene() {
     >
       <CameraRig />
       <Stars count={tier === 'low' ? 1500 : 3500} />
+      <Nebula />
       <Particles tier={tier} />
       {tier !== 'low' ? (
         <EffectComposer multisampling={0}>

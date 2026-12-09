@@ -31,16 +31,13 @@ body {
 .track section:last-child { height: 100vh; }
 
 .chapter {
-  position: fixed; left: 0; right: 0; bottom: 14vh; z-index: 2;
+  position: fixed; left: 0; right: 0; z-index: 2;
   text-align: center; pointer-events: none; opacity: 0;
-  will-change: opacity, transform;
 }
 .label {
   font-size: 11px; letter-spacing: 0.42em; text-transform: uppercase; color: var(--muted);
 }
-.index { display: block; margin-bottom: 10px; font-size: 10px; letter-spacing: 0.3em; color: var(--accent); opacity: 0.8; }
-
-.finale { bottom: auto; top: 50%; transform: translateY(-50%); }
+.finale { top: 42%; transform: translateY(-50%); }
 .finale h1 {
   margin: 0 0 14px; font-family: var(--font-serif); font-weight: 400;
   font-size: clamp(44px, 8vw, 96px); color: var(--star); letter-spacing: -0.01em;
@@ -54,12 +51,75 @@ body {
   font-size: 10px; letter-spacing: 0.35em; color: var(--muted); opacity: 0.7;
   transition: opacity 0.6s;
 }
-.rail {
-  position: fixed; right: 28px; top: 50%; transform: translateY(-50%); z-index: 2;
-  display: flex; flex-direction: column; gap: 12px;
+/* constellation table of contents */
+.constellation { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+.constellation .lines { position: absolute; inset: 0; width: 100%; height: 100%; }
+.constellation .narrow { display: none; }
+.constellation polyline {
+  fill: none; stroke: rgba(150, 180, 255, 0.22); stroke-width: 1; vector-effect: non-scaling-stroke;
+  stroke-dasharray: 2 6;
 }
-.rail i { width: 5px; height: 5px; border-radius: 50%; background: var(--muted); opacity: 0.35; transition: opacity 0.4s, transform 0.4s; }
-.rail i.on { opacity: 1; background: var(--accent); transform: scale(1.4); }
+.bigstar {
+  position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); transform: translate(-50%, -50%); pointer-events: auto;
+  width: 48px; height: 48px; padding: 0; border: 0; background: none; cursor: pointer;
+  display: grid; place-items: center; color: var(--text); font: inherit;
+}
+.bigstar i {
+  position: relative; width: 7px; height: 7px; border-radius: 50%;
+  background: #fff; box-shadow: 0 0 10px 3px rgba(140, 180, 255, 0.85), 0 0 26px 8px rgba(90, 120, 255, 0.35);
+  animation: pulse 3.6s ease-in-out infinite; animation-delay: var(--d);
+}
+.bigstar i::before, .bigstar i::after {
+  content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  background: linear-gradient(90deg, transparent, rgba(220, 232, 255, 0.9), transparent);
+  width: 34px; height: 1px;
+}
+.bigstar i::after { width: 1px; height: 34px; background: linear-gradient(180deg, transparent, rgba(220, 232, 255, 0.9), transparent); }
+.bigstar span {
+  position: absolute; top: 100%; left: 50%; transform: translate(-50%, -2px);
+  font-size: 10px; letter-spacing: 0.28em; text-transform: uppercase; white-space: nowrap;
+  color: var(--muted); opacity: 0; transition: opacity 0.3s, color 0.3s;
+}
+.bigstar:hover span, .bigstar:focus-visible span, .bigstar.on span { opacity: 1; }
+.bigstar.on span { color: var(--star); }
+.bigstar.on i { transform: scale(1.5); }
+.bigstar:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; border-radius: 50%; }
+@keyframes pulse { 0%, 100% { opacity: 0.75; } 50% { opacity: 1; filter: brightness(1.35); } }
+
+/* glass description cards */
+.card {
+  position: fixed; left: max(5vw, 20px); bottom: 9vh; z-index: 4; width: min(380px, calc(100vw - 40px));
+  padding: 22px 24px 20px; border: 1px solid rgba(140, 175, 255, 0.22); border-radius: 6px;
+  background: linear-gradient(160deg, rgba(20, 32, 72, 0.55), rgba(8, 12, 30, 0.55));
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  opacity: 0; pointer-events: none;
+  font-family: 'Pretendard', system-ui, -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+}
+.card.live { pointer-events: auto; }
+.card .index { display: block; margin-bottom: 10px; font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.28em; text-transform: uppercase; color: var(--accent); }
+.card h2 { margin: 0 0 10px; font-family: var(--font-serif); font-weight: 400; font-size: 30px; line-height: 1.1; color: var(--star); outline: none; }
+.card p { margin: 0 0 6px; font-size: 14px; line-height: 1.6; color: var(--text); }
+.card .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; padding: 0; list-style: none; }
+.card .chips li { padding: 3px 9px; border: 1px solid rgba(140, 175, 255, 0.25); border-radius: 99px; font-family: var(--font-mono); font-size: 11px; color: var(--text); }
+.card a {
+  display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; margin-right: 12px; min-height: 44px;
+  font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.06em; color: var(--star); text-decoration: none;
+  border-bottom: 1px solid rgba(110, 168, 255, 0.5);
+}
+.card a:hover, .card a:focus-visible { color: #fff; border-color: #fff; outline: none; }
+.card a b { font-weight: 400; color: var(--accent); }
+
+@media (max-width: 700px) {
+  .bigstar { top: calc(var(--y) * 0.32% + 4%); }
+  .constellation .wide { display: none; }
+  .constellation .narrow { display: inline; }
+  .card { left: 20px; bottom: 4vh; padding: 18px 18px 14px; }
+  .card h2 { font-size: 26px; }
+  .bigstar span { font-size: 9px; letter-spacing: 0.18em; }
+  .finale { top: 30%; }
+  .hint { display: none; }
+}
 
 /* preloader, after the reference's "LOADING THE FUTURE..." panel */
 .loader {

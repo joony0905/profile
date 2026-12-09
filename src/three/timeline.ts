@@ -19,9 +19,9 @@ type V3 = [number, number, number];
 export const CAMERA_KEYS: V3[] = [
   [0, 4.6, 4.4], // 01 signal ring, oblique like the reference
   [0, 7.2, 2.2], // 02 vortex from above
-  [5.2, 1.6, 5.8], // 03 data nodes
-  [0.4, 0.6, 7.6], // 04 nonlinear attractor
-  [-4.6, 2.2, 6.0], // 05 knowledge graph
+  [6.4, 2.4, 7.6], // 03 data nodes (cosmic web)
+  [0.8, 1.2, 8.8], // 04 nonlinear attractors
+  [-5.6, 2.6, 7.2], // 05 knowledge graph
   [0, 3.0, 8.6], // 06 galaxy wide
 ];
 
